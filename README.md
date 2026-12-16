@@ -7,7 +7,7 @@
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPL%20v2-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-2.2.2-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.3.0-6366f1?style=flat-square)
 
 </div>
 
@@ -209,6 +209,20 @@ aurora-star/
 ```
 
 ## 📦 发行说明
+
+**v2.3.0** — 新增 CMS 首页布局：主栏 + 可配置、可拖拽排序的侧栏模块
+
+- **新功能：CMS 首页布局** —— 在「Aurora Star 主题 → 首页布局」开启后，博客首页改为「主栏 + 侧栏」
+  - 主栏：精选头条（首页第一篇，可关）+ 最新文章（通栏列表）+ 资源下载模块（aurora-star-filemanager）
+  - 侧栏五个模块：**站点信息 / 推荐文章 / 标签云 / 日历 / 友情链接**，每个都可启用、可配置
+  - **拖拽排序**：按住模块左侧 `≡` 手柄拖动；另有 ↑ ↓ 按钮可键盘调整；改完点保存
+  - 设置存 option `aurora_star_home`，走 Settings API（nonce、manage_options 由 settings_fields() / options.php 保证）
+  - 资源下载模块来自 aurora-star-filemanager 插件；插件未启用时自动隐藏，不留空位
+  - 关闭后恢复原来的文章网格；只在博客首页（is_home()）生效
+- 新增 `inc/home.php`（设置 / schema / 清洗 / 模块渲染）、`inc/home-admin.php`（后台页）、
+  `template-parts/home-cms.php`、`assets/css/home.css`、`assets/css/home-admin.css`、`assets/js/home-admin.js`
+- 新增测试：`test-home.php`（54 项）与 `test-home-render.php`（41 项）
+- 样式只用主题 CSS 变量，明暗模式自动跟随；≤1000px 自动折成单栏
 
 **v2.2.2** — 全量安全审计，并固化安全基线
 

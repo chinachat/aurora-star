@@ -1,0 +1,118 @@
+/* Aurora Star —— 「首页布局」设置页 */
+
+.ash-admin__intro {
+	max-width: 780px;
+}
+
+.ash-admin-modules {
+	margin: 16px 0 20px;
+	max-width: 900px;
+}
+
+.ash-admin-module {
+	margin: 0 0 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	background: #fff;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.ash-admin-module__head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 14px;
+	border-bottom: 1px solid #f0f0f1;
+	border-radius: 8px 8px 0 0;
+	background: #fafafa;
+}
+
+.ash-admin-module__handle {
+	display: inline-flex;
+	align-items: center;
+	cursor: move;
+	color: #8c8f94;
+}
+
+.ash-admin-module__name {
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.ash-admin-module__enable {
+	margin-left: auto;
+	font-size: 12.5px;
+	color: #50575e;
+}
+
+.ash-admin-module__actions {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.ash-admin-module__actions .ash-admin-move {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	background: #fff;
+	color: #50575e;
+	font-size: 13px;
+	line-height: 1;
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.ash-admin-module__actions .ash-admin-move:hover {
+	border-color: #2271b1;
+	color: #2271b1;
+}
+
+.ash-admin-module__body {
+	padding: 10px 16px 14px;
+}
+
+.ash-field {
+	margin: 6px 0 12px;
+}
+
+.ash-field__label {
+	display: inline-block;
+	min-width: 96px;
+	margin-right: 8px;
+	font-weight: 600;
+	vertical-align: top;
+}
+
+.ash-field .description {
+	margin: 4px 0 0;
+}
+
+.ash-field--checkbox .description {
+	margin-left: 0;
+}
+
+.ash-admin-module-placeholder {
+	visibility: visible !important;
+	height: 80px;
+	margin-bottom: 12px;
+	border: 1px dashed #2271b1;
+	border-radius: 8px;
+	background: #f0f6fc;
+}
+
+/* 拖拽或点 ↑↓ 之后提示还没保存 */
+.ash-admin-modules.is-reordered::before {
+	content: "顺序已改变，请点击下方「保存更改」。";
+	display: block;
+	margin: 0 0 10px;
+	padding: 7px 12px;
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+	color: #50575e;
+	font-size: 12.5px;
+}

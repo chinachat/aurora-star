@@ -52,6 +52,10 @@ function aurora_star_admin_settings_page() {
 			<?php esc_html_e( '打开主题自定义器', 'aurora-star' ); ?>
 		</a>
 
+		<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=aurora-star-home' ) ); ?>" style="margin: 16px 0 16px 6px;">
+			<?php esc_html_e( '首页布局（CMS 首页 / 侧栏模块）', 'aurora-star' ); ?>
+		</a>
+
 		<?php aurora_star_render_geoip_panel(); ?>
 
 		<h2 style="margin-top: 28px;"><?php esc_html_e( '快捷设置说明', 'aurora-star' ); ?></h2>

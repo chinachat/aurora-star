@@ -10,6 +10,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 get_header();
+
+// 首页 CMS 布局（主栏 + 侧栏）：在「Aurora Star 主题 → 首页布局」里开启。
+if ( aurora_star_home_is_cms() ) {
+	get_template_part( 'template-parts/home-cms' );
+	get_footer();
+	return;
+}
 ?>
 
 <div class="container aurora-star-layout">
