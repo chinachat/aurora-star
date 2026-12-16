@@ -35,6 +35,8 @@
 | 🖼️ **特色图** | 文章页大图 + 列表缩略图，可单独关闭文章内显示 |
 | 🩻 **默认特色图** | 没有特色图的文章自动回退到指定图片；列表与文章页可分别开关 |
 | 🧱 **列表布局可切** | 卡片 / 列表 / 紧凑网格三种，桌面列数 2–4 可调，首页 / 归档 / 搜索可分别开关 |
+| 🧩 **CMS 首页布局** | 博客首页可切「主栏 + 侧栏」：精选头条、最新文章、资源下载；侧栏五个模块可配置、可拖拽排序（后台「Aurora Star 主题 → 首页布局」） |
+| 📥 **资源下载模块** | 首页 CMS 布局里展示 [aurora-star-filemanager](https://github.com/chinachat/aurora-star-filemanager) 的最新下载（版本 / 大小 / 下载次数 / 立即下载）；插件未启用时自动隐藏 |
 
 ## 🚀 快速开始
 
@@ -60,6 +62,7 @@
 - 暗黑模式 / 浮动目录 / 代码高亮 / 灯箱的使用
 - 菜单图标配置
 - 全部短代码参数与示例
+- 首页 CMS 布局（主栏 + 侧栏、五个可配置模块、拖拽排序）
 - 常见问题排障
 
 ## 💡 快速上手
@@ -88,6 +91,33 @@ fa-solid fa-house     首页
 fa-solid fa-folder    归档
 fa-brands fa-github   GitHub
 ```
+
+## 🧩 首页 CMS 布局
+
+后台 **Aurora Star 主题 → 首页布局** 勾选「启用 CMS 首页」，博客首页就会换成「主栏 + 侧栏」的 CMS 布局
+（默认关闭；关掉即恢复原来的文章网格）。
+
+**主栏**
+
+- **精选头条** —— 首页第一篇文章放大展示（仅第一页，可关）
+- **最新文章** —— 通栏列表（缩略图在左）+ 分页
+- **资源下载** —— 来自 [aurora-star-filemanager](https://github.com/chinachat/aurora-star-filemanager) 的最新下载；
+  可设标题和条数，插件未启用时自动隐藏、不留空位
+
+**侧栏五个模块**（可启用、可配置、可拖拽排序）
+
+| 模块 | 可配置项 |
+|---|---|
+| 站点信息 | 标题、简介、是否显示统计（文章 / 下载 / 标签 / 建站天数） |
+| 推荐文章 | 标题、条数（1–12）、排序依据（最新发布 / 阅读最多 / 评论最多） |
+| 标签云 | 标题、数量（4–60）；字号按文章数自动分四档 |
+| 日历 | 标题（WordPress 自带日历，有文章的日期可点） |
+| 友情链接 | 标题、链接列表（每行一条 `名称 \| https://...`）、是否新标签页打开 |
+
+**排序**：按住模块左侧的 `≡` 手柄上下拖动，或用每行右侧的 ↑ ↓ 按钮；改完点「保存更改」。
+
+> 只在「设置 → 阅读」中作为文章页的首页（博客首页）生效，静态首页不受影响。
+> 设置保存在 `aurora_star_home` 选项里，走 WordPress Settings API。
 
 ## 💬 评论增强
 
@@ -180,12 +210,14 @@ aurora-star/
 ├── style.css              # 主题信息 + 主样式
 ├── functions.php          # 入口文件
 ├── header.php / footer.php / index.php / single.php ...
-├── template-parts/        # 文章卡片等模板片段
+├── template-parts/        # 文章卡片、首页 CMS 模板片段（home-cms.php）
 ├── inc/
 │   ├── setup.php          # 主题初始化
 │   ├── enqueue.php        # 资源加载
 │   ├── customizer.php     # 设置选项
 │   ├── layout.php         # 列表布局（卡片 / 列表 / 紧凑网格）
+│   ├── home.php           # 首页 CMS 布局：设置 / 清洗 / 侧栏模块渲染
+│   ├── home-admin.php     # 首页布局后台页（模块配置 + 拖拽排序）
 │   ├── thumbnail.php      # 特色图与默认特色图回退
 │   ├── shortcodes.php     # 短码系统
 │   ├── toc.php            # 服务端目录生成
@@ -195,8 +227,8 @@ aurora-star/
 │   ├── admin-menu.php     # 后台一级菜单
 │   └── markdown/          # Markdown 发布模块（见其中 README）
 ├── assets/
-│   ├── css/               # 主题样式（含暗色、灯箱、目录等）
-│   ├── js/                # 主题脚本
+│   ├── css/               # 主题样式（含暗色、灯箱、目录、home.css 首页布局、home-admin.css）
+│   ├── js/                # 主题脚本（暗黑模式、目录、灯箱、代码高亮、home-admin.js 模块排序等）
 │   ├── img/               # 极光背景图、默认头像
 │   ├── geoip/             # GeoLite2 数据库放置目录（见其中 README）
 │   ├── icons/             # Font Awesome 7（自托管）
