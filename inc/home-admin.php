@@ -12,7 +12,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-add_action( 'admin_menu', 'aurora_star_home_admin_menu' );
+/**
+ * 必须排在主题顶级菜单之后（admin-menu.php 的 Aurora Star 主题菜单，优先级 10）。
+ *
+ * add_submenu_page() 会用 get_plugin_page_hookname() 给回调算一个 hook 名；
+ * 如果父菜单还没注册，hook 名会变成 `admin_page_aurora-star-home`，
+ * 而页面加载时按「{父菜单}_page_aurora-star-home」去找回调 →
+ * 回调不触发，页面一片空白（就是「首页布局无法打开」的那次 bug）。
+ * 所以这里用优先级 20，保证父菜单先注册。
+ */
+add_action( 'admin_menu', 'aurora_star_home_admin_menu', 20 );
 add_action( 'admin_init', 'aurora_star_home_admin_init' );
 add_action( 'admin_enqueue_scripts', 'aurora_star_home_admin_assets' );
 

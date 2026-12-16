@@ -7,7 +7,7 @@
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPL%20v2-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-2.3.0-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.3.1-6366f1?style=flat-square)
 
 </div>
 
@@ -209,6 +209,18 @@ aurora-star/
 ```
 
 ## 📦 发行说明
+
+**v2.3.1** — 修复「首页布局」打不开（后台子页注册顺序）
+
+- **问题**：后台「Aurora Star 主题 → 首页布局」打开是空白页。
+  原因是 `home-admin.php` 的 `admin_menu` 回调与主题主菜单同为优先级 10、且先于它执行：
+  父菜单 `aurora-star-settings` 还没注册时，`add_submenu_page()` 用 `get_plugin_page_hookname()`
+  把子页 hook 算成了 `admin_page_aurora-star-home`；页面加载时却按 `…_page_aurora-star-home` 找回调 →
+  回调不触发，页面一片空白
+- **修复**：把 `add_action( 'admin_menu', 'aurora_star_home_admin_menu', 20 )` 提到优先级 20，
+  确保主题顶级菜单先注册；并加了注释说明这一坑
+- 新增回归断言（test-home.php 第 8 节）：admin_menu 优先级 > 10、父菜单与子页 slug / 权限 / 回调
+- 其余功能不变（v2.3.0 的 CMS 首页、五个侧栏模块、拖拽排序照旧）
 
 **v2.3.0** — 新增 CMS 首页布局：主栏 + 可配置、可拖拽排序的侧栏模块
 
