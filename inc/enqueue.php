@@ -90,6 +90,7 @@ function aurora_star_enqueue_scripts() {
 			'copyFailed'  => __( '复制失败，请手动复制地址', 'aurora-star' ),
 			'wechatHint'  => __( '微信内请使用右上角 ··· 分享', 'aurora-star' ),
 			'menuToggle'  => __( '展开子菜单', 'aurora-star' ),
+			'menuCollapse' => __( '收起子菜单', 'aurora-star' ),
 			'expandAll'   => __( '展开全部', 'aurora-star' ),
 			'collapseAll' => __( '收起全部', 'aurora-star' ),
 		)

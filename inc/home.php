@@ -163,6 +163,7 @@ function aurora_star_home_defaults() {
 	return array(
 		'enabled'         => 0,
 		'featured'        => 1,
+		'featured_source' => 'latest',
 		'downloads'       => 1,
 		'downloads_count' => 4,
 		'downloads_title' => __( '资源下载', 'aurora-star' ),
@@ -259,6 +260,7 @@ function aurora_star_home_sanitize( $input ) {
 	$out = array(
 		'enabled'         => empty( $input['enabled'] ) ? 0 : 1,
 		'featured'        => empty( $input['featured'] ) ? 0 : 1,
+		'featured_source' => ( isset( $input['featured_source'] ) && 'sticky' === $input['featured_source'] ) ? 'sticky' : 'latest',
 		'downloads'       => empty( $input['downloads'] ) ? 0 : 1,
 		'downloads_count' => min( 12, max( 1, isset( $input['downloads_count'] ) ? (int) $input['downloads_count'] : 4 ) ),
 		'downloads_title' => ( isset( $input['downloads_title'] ) ? sanitize_text_field( (string) $input['downloads_title'] ) : $defaults['downloads_title'] ),
@@ -347,6 +349,32 @@ function aurora_star_home_active_modules() {
 function aurora_star_home_featured_post() {
 	if ( is_paged() ) {
 		return null;
+	}
+
+	$settings = aurora_star_home_settings();
+	$source   = isset( $settings['featured_source'] ) ? (string) $settings['featured_source'] : 'latest';
+
+	// 置顶来源：取最近发布的已发布置顶文章；没有可用置顶时回退到首页首篇，
+	// 避免管理员勾选后因暂无置顶而导致精选区域凭空消失。
+	if ( 'sticky' === $source ) {
+		$sticky_ids = array_values( array_filter( array_map( 'absint', (array) get_option( 'sticky_posts', array() ) ) ) );
+		if ( ! empty( $sticky_ids ) ) {
+			$sticky = get_posts(
+				array(
+					'post_type'           => 'post',
+					'post_status'         => 'publish',
+					'post__in'            => $sticky_ids,
+					'posts_per_page'      => 1,
+					'orderby'             => 'date',
+					'order'               => 'DESC',
+					'ignore_sticky_posts' => true,
+					'no_found_rows'       => true,
+				)
+			);
+			if ( ! empty( $sticky ) ) {
+				return $sticky[0];
+			}
+		}
 	}
 
 	$query = isset( $GLOBALS['wp_query'] ) ? $GLOBALS['wp_query'] : null;
@@ -522,12 +550,13 @@ function aurora_star_home_render_featured( $post ) {
 	$cats    = get_the_category( $post->ID );
 	$cat     = ( is_array( $cats ) && ! empty( $cats ) ) ? $cats[0]->name : '';
 	$image   = aurora_star_thumbnail_html( 'aurora-star-hero', array( 'class' => 'ash-feat__img', 'alt' => '' ), $post->ID );
+	$pinned  = is_sticky( $post->ID );
 	?>
 	<article class="ash-feat">
 		<a class="ash-feat__link" href="<?php echo esc_url( $permalink ); ?>">
 			<div class="ash-feat__media<?php echo '' !== $image ? ' has-image' : ''; ?>">
 				<?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- aurora_star_thumbnail_html() 返回 wp_get_attachment_image() 的已转义 HTML。 ?>
-				<span class="ash-feat__badge"><i class="fa-solid fa-star" aria-hidden="true"></i> <?php esc_html_e( '精选', 'aurora-star' ); ?></span>
+				<span class="ash-feat__badge"><i class="fa-solid <?php echo $pinned ? 'fa-thumbtack' : 'fa-star'; ?>" aria-hidden="true"></i> <?php echo $pinned ? esc_html__( '置顶精选', 'aurora-star' ) : esc_html__( '精选', 'aurora-star' ); ?></span>
 				<?php if ( '' !== $cat ) : ?>
 					<span class="ash-feat__cat"><?php echo esc_html( $cat ); ?></span>
 				<?php endif; ?>

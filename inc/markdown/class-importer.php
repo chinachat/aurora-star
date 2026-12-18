@@ -35,7 +35,7 @@ class Mdp_Importer {
 	 *
 	 * @var int
 	 */
-	protected $max_size = 5242880;
+	protected $max_size = 524288;
 
 	/**
 	 * 构造。
@@ -140,12 +140,27 @@ class Mdp_Importer {
 			);
 		}
 
+		$max_entries = max( 1, (int) apply_filters( 'mdp_import_max_zip_entries', 500 ) );
+		$max_total   = max( 1, (int) apply_filters( 'mdp_import_max_zip_bytes', 5 * 1024 * 1024 ) );
+		$total_bytes = 0;
+
+		if ( $zip->numFiles > $max_entries ) {
+			$zip->close();
+			return array(
+				array(
+					'status'  => 'error',
+					'file'    => basename( $path ),
+					'message' => __( '压缩包内文件数量超过允许上限。', 'wp-markdown-publisher' ),
+				),
+			);
+		}
+
 		for ( $i = 0; $i < $zip->numFiles; $i++ ) {
-			$name = $zip->getNameIndex( $i );
-			if ( false === $name ) {
+			$raw_name = $zip->getNameIndex( $i );
+			if ( false === $raw_name ) {
 				continue;
 			}
-			$name = $this->fix_encoding( $name );
+			$name = $this->fix_encoding( $raw_name );
 
 			if ( '/' === substr( $name, -1 ) || false !== strpos( $name, '__MACOSX' ) ) {
 				continue;
@@ -154,14 +169,36 @@ class Mdp_Importer {
 				continue;
 			}
 
-			$content = $zip->getFromIndex( $i );
-			if ( false === $content ) {
+			// 流式读取并在读取过程中强制单个 / 累计解压上限，不能先
+			// getFromIndex() 把任意大的条目整个读进内存再检查。
+			$stream = $zip->getStream( $raw_name );
+			if ( ! $stream ) {
 				$results[] = array(
 					'status'  => 'error',
 					'file'    => $name,
 					'message' => __( '读取压缩包内文件失败。', 'wp-markdown-publisher' ),
 				);
 				continue;
+			}
+			$content = '';
+			$too_big = false;
+			while ( ! feof( $stream ) ) {
+				$chunk = fread( $stream, 8192 );
+				if ( false === $chunk ) {
+					break;
+				}
+				$content   .= $chunk;
+				$total_bytes += strlen( $chunk );
+				if ( strlen( $content ) > $this->max_size || $total_bytes > $max_total ) {
+					$too_big = true;
+					break;
+				}
+			}
+			fclose( $stream );
+
+			if ( $too_big ) {
+				$results[] = $this->error( $name, __( '压缩包内文件解压后超过允许的大小上限。', 'wp-markdown-publisher' ) );
+				break;
 			}
 
 			$results[] = $this->import_file( $content, basename( $name ), $options );
@@ -220,7 +257,7 @@ class Mdp_Importer {
 		$content = (string) $content;
 
 		if ( strlen( $content ) > $this->max_size ) {
-			return $this->error( $filename, __( '文件过大（超过 5MB）。', 'wp-markdown-publisher' ) );
+			return $this->error( $filename, __( '文件过大（超过 512KB）。', 'wp-markdown-publisher' ) );
 		}
 
 		if ( '' === trim( $content ) ) {
@@ -230,6 +267,11 @@ class Mdp_Importer {
 		// GBK 等非 UTF-8 编码的文件统一转换，避免标题与正文乱码。
 		$content = Mdp_Markdown::ensure_utf8( $content );
 		$filename = Mdp_Markdown::ensure_utf8( $filename );
+
+		$limit_error = $this->plugin->validate_markdown( $content );
+		if ( '' !== $limit_error ) {
+			return $this->error( $filename, $limit_error );
+		}
 
 		$split = Mdp_Front_Matter::split( $content );
 		$meta  = $split['meta'];
@@ -241,9 +283,6 @@ class Mdp_Importer {
 
 		// 文章类型。
 		$post_type = $this->pick_post_type( $meta, $options );
-
-		// 状态。
-		$status = $this->pick_status( $meta, $options );
 
 		// 标题。
 		$title = $this->pick_title( $meta, $body, $filename );
@@ -262,10 +301,14 @@ class Mdp_Importer {
 		if ( ! empty( $this->plugin->option( 'import_date' ) ) ) {
 			foreach ( array( 'date', 'published_at', 'updated', 'created' ) as $key ) {
 				if ( ! empty( $meta[ $key ] ) && is_string( $meta[ $key ] ) ) {
-					$ts = strtotime( $meta[ $key ] );
-					if ( $ts ) {
-						$date = gmdate( 'Y-m-d H:i:s', $ts + ( (int) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+					try {
+						// 无时区输入按站点时区解析；带时区输入转换到站点时区。
+						// 不能先按 UTC strtotime() 再手动加 gmt_offset，否则会重复偏移。
+						$dt   = new DateTimeImmutable( $meta[ $key ], wp_timezone() );
+						$date = $dt->setTimezone( wp_timezone() )->format( 'Y-m-d H:i:s' );
 						break;
+					} catch ( Exception $e ) {
+						continue;
 					}
 				}
 			}
@@ -282,10 +325,7 @@ class Mdp_Importer {
 			}
 		}
 
-		// 作者。
-		$author = $this->pick_author( $meta, $options );
-
-		// 重复处理。
+		// 重复处理：先定位目标文章，再检查对象级权限。
 		$duplicate = $options['duplicate'] ? $options['duplicate'] : $this->plugin->option( 'import_duplicate', 'skip' );
 		$existing  = null;
 		if ( '' === $slug ) {
@@ -293,23 +333,47 @@ class Mdp_Importer {
 		}
 		if ( '' !== $slug && 'new' !== $duplicate ) {
 			$existing = get_page_by_path( $slug, OBJECT, $post_type );
-			if ( $existing && ! $existing instanceof WP_Post ) {
+			if ( ! $existing instanceof WP_Post ) {
 				$existing = null;
 			}
 		}
 
+		if ( $existing && 'update' === $duplicate && ! current_user_can( 'edit_post', $existing->ID ) ) {
+			return $this->error( $filename, __( '你没有权限更新这篇已有文章。', 'wp-markdown-publisher' ) );
+		}
+
 		if ( $existing && 'skip' === $duplicate ) {
+			$can_edit_existing = current_user_can( 'edit_post', $existing->ID );
 			return array(
 				'status'  => 'skipped',
 				'file'    => $filename,
-				'title'   => $existing->post_title,
-				'post_id' => $existing->ID,
-				'message' => sprintf(
-					/* translators: %s: 文章标题 */
-					__( '已存在同名文章「%s」，已跳过。', 'wp-markdown-publisher' ),
-					$existing->post_title
-				),
+				'title'   => $can_edit_existing ? $existing->post_title : '',
+				'post_id' => $can_edit_existing ? $existing->ID : 0,
+				'message' => $can_edit_existing
+					? sprintf(
+						/* translators: %s: 文章标题 */
+						__( '已存在同名文章「%s」，已跳过。', 'wp-markdown-publisher' ),
+						$existing->post_title
+					)
+					: __( '已存在同名内容，已跳过。', 'wp-markdown-publisher' ),
 			);
+		}
+
+		// 新建（或 duplicate=new）必须拥有目标文章类型的创建权限，不能只看 public。
+		if ( ! $existing || 'update' !== $duplicate ) {
+			$pto = get_post_type_object( $post_type );
+			if ( ! $pto || ! current_user_can( $pto->cap->create_posts ) ) {
+				return $this->error( $filename, __( '你没有权限创建该类型的内容。', 'wp-markdown-publisher' ) );
+			}
+		}
+
+		// 状态：按目标文章类型的发布权限判断，不能在文章 / 页面能力之间做 OR。
+		$status = $this->pick_status( $meta, $options, $post_type, $existing );
+
+		// 作者：更新时默认保持原归属；显式指定其他作者需要相应权限。
+		$author = $this->pick_author( $meta, $options, $post_type, $existing );
+		if ( is_wp_error( $author ) ) {
+			return $this->error( $filename, $author->get_error_message() );
 		}
 
 		$data = array(
@@ -366,10 +430,16 @@ class Mdp_Importer {
 			$this->plugin->editor->render_post( $post_id, $body );
 		}
 
-		// 自定义字段（front matter 中的 meta: 以 meta_xxx 形式给出）。
+		// 自定义字段（front matter 中的 meta_xxx 形式给出）。只允许公开、
+		// 非受保护键；以下划线开头的键可能被核心或插件当成模板 / 权限 /
+		// 缓存控制字段，不能由导入内容改写。
 		foreach ( $meta as $key => $value ) {
 			if ( 0 === strpos( $key, 'meta_' ) && is_scalar( $value ) ) {
-				update_post_meta( $post_id, substr( $key, 5 ), $value );
+				$meta_key = substr( $key, 5 );
+				if ( ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9_-]*$/', $meta_key ) || is_protected_meta( $meta_key, 'post' ) ) {
+					continue;
+				}
+				update_post_meta( $post_id, $meta_key, wp_slash( sanitize_text_field( (string) $value ) ) );
 			}
 		}
 
@@ -437,11 +507,13 @@ class Mdp_Importer {
 	/**
 	 * 决定文章状态。
 	 *
-	 * @param array $meta    front matter。
-	 * @param array $options 选项。
+	 * @param array        $meta      front matter。
+	 * @param array        $options   选项。
+	 * @param string       $post_type 目标文章类型。
+	 * @param WP_Post|null $existing  被更新的已有文章。
 	 * @return string
 	 */
-	protected function pick_status( $meta, $options ) {
+	protected function pick_status( $meta, $options, $post_type = 'post', $existing = null ) {
 		$map = array(
 			'publish'   => 'publish',
 			'published' => 'publish',
@@ -482,9 +554,16 @@ class Mdp_Importer {
 			$requested = 'draft';
 		}
 
-		// 没有发布权限时降级为草稿。
-		if ( 'publish' === $requested || 'private' === $requested || 'future' === $requested ) {
-			if ( ! current_user_can( 'publish_posts' ) && ! current_user_can( 'publish_pages' ) ) {
+		// 没有目标文章类型的发布权限时降级为草稿。已有文章按对象级
+		// publish_post 元能力判断；新文章按目标文章类型的 publish_posts 能力判断。
+		if ( in_array( $requested, array( 'publish', 'private', 'future' ), true ) ) {
+			$pto = get_post_type_object( $post_type );
+			if ( $existing instanceof WP_Post ) {
+				$can_publish = current_user_can( 'publish_post', $existing->ID );
+			} else {
+				$can_publish = $pto && current_user_can( $pto->cap->publish_posts );
+			}
+			if ( ! $can_publish ) {
 				$requested = 'draft';
 			}
 		}
@@ -538,42 +617,72 @@ class Mdp_Importer {
 	/**
 	 * 决定作者。
 	 *
-	 * @param array $meta    front matter。
-	 * @param array $options 选项。
-	 * @return int
+	 * @param array        $meta      front matter。
+	 * @param array        $options   选项。
+	 * @param string       $post_type 目标文章类型。
+	 * @param WP_Post|null $existing  被更新的已有文章。
+	 * @return int|WP_Error
 	 */
-	protected function pick_author( $meta, $options ) {
+	protected function pick_author( $meta, $options, $post_type = 'post', $existing = null ) {
+		$requested = 0;
+		$explicit  = false;
+
 		if ( ! empty( $options['author'] ) ) {
-			return (int) $options['author'];
-		}
-
-		foreach ( array( 'author', 'author_id' ) as $key ) {
-			if ( empty( $meta[ $key ] ) ) {
-				continue;
-			}
-			$value = $meta[ $key ];
-			if ( is_numeric( $value ) ) {
-				$user = get_user_by( 'id', (int) $value );
+			$requested = (int) $options['author'];
+			$explicit  = true;
+		} else {
+			foreach ( array( 'author', 'author_id' ) as $key ) {
+				if ( empty( $meta[ $key ] ) ) {
+					continue;
+				}
+				$value = $meta[ $key ];
+				$user  = null;
+				if ( is_numeric( $value ) ) {
+					$user = get_user_by( 'id', (int) $value );
+				} elseif ( is_string( $value ) ) {
+					$user = get_user_by( 'login', $value );
+					if ( ! $user ) {
+						$user = get_user_by( 'email', $value );
+					}
+				}
 				if ( $user ) {
-					return (int) $user->ID;
-				}
-			} elseif ( is_string( $value ) ) {
-				$user = get_user_by( 'login', $value );
-				if ( ! $user ) {
-					$user = get_user_by( 'email', $value );
-				}
-				if ( $user ) {
-					return (int) $user->ID;
+					$requested = (int) $user->ID;
+					$explicit  = true;
+					break;
 				}
 			}
 		}
 
-		$default = (int) $this->plugin->option( 'import_author', 0 );
-		if ( $default ) {
-			return $default;
+		if ( ! $explicit ) {
+			if ( $existing instanceof WP_Post ) {
+				$requested = (int) $existing->post_author;
+			} else {
+				$requested = (int) $this->plugin->option( 'import_author', 0 );
+			}
+			if ( $requested <= 0 ) {
+				$requested = get_current_user_id();
+			}
 		}
 
-		return get_current_user_id();
+		if ( $requested <= 0 || ! get_userdata( $requested ) ) {
+			if ( $explicit ) {
+				return new WP_Error( 'mdp_invalid_author', __( '指定的作者不存在。', 'wp-markdown-publisher' ) );
+			}
+			$requested = get_current_user_id();
+		}
+
+		$current_id      = get_current_user_id();
+		$existing_author = $existing instanceof WP_Post ? (int) $existing->post_author : 0;
+		$pto             = get_post_type_object( $post_type );
+		$can_assign      = ( $requested === $current_id )
+			|| ( $existing_author > 0 && $requested === $existing_author )
+			|| ( $pto && current_user_can( $pto->cap->edit_others_posts ) );
+
+		if ( ! $can_assign ) {
+			return new WP_Error( 'mdp_author_forbidden', __( '你没有权限把内容归属于其他作者。', 'wp-markdown-publisher' ) );
+		}
+
+		return (int) $requested;
 	}
 
 	/**

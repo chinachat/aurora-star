@@ -55,26 +55,57 @@
 			});
 		}
 
-		// 移动端子菜单：点箭头图标展开/收起，点文字正常跳转（含 Ctrl/⌘ 新标签页）。
-		nav.querySelectorAll('.menu-item-has-children > a').forEach(function (link) {
-			link.setAttribute('aria-haspopup', 'true');
-			link.setAttribute('aria-expanded', 'false');
+		// 子菜单使用独立按钮展开；文字链接始终可正常跳转（含 Ctrl/⌘ 新标签页）。
+		// 桌面鼠标悬停由 JS 同步状态，键盘和触屏则用 Enter / Space / 点击按钮。
+		var desktop = window.matchMedia ? window.matchMedia('(min-width: 992px)') : null;
 
-			link.addEventListener('click', function (e) {
-				if (window.innerWidth > 991) {
-					return;
-				}
-				if (!e.target || !e.target.closest || !e.target.closest('.menu-item-caret')) {
-					return;
-				}
+		nav.querySelectorAll('.menu-item-has-children').forEach(function (li) {
+			var link = li.querySelector(':scope > a');
+			var caret = li.querySelector(':scope > .aurora-star-submenu-toggle');
+			if (!link || !caret) {
+				return;
+			}
+			link.setAttribute('aria-haspopup', 'true');
+
+			function setSubmenu(open) {
+				li.classList.toggle('is-expanded', open);
+				caret.setAttribute('aria-expanded', open ? 'true' : 'false');
+				caret.setAttribute('aria-label', open ? t('menuCollapse', '收起子菜单') : t('menuToggle', '展开子菜单'));
+			}
+
+			setSubmenu(false);
+
+			caret.addEventListener('click', function (e) {
 				e.preventDefault();
-				var li = link.closest('li');
-				if (!li) {
-					return;
+				e.stopPropagation();
+				setSubmenu(!li.classList.contains('is-expanded'));
+			});
+
+			li.addEventListener('mouseenter', function () {
+				if (!desktop || desktop.matches) {
+					setSubmenu(true);
 				}
-				var expanded = li.classList.contains('is-expanded');
-				li.classList.toggle('is-expanded', !expanded);
-				link.setAttribute('aria-expanded', String(!expanded));
+			});
+
+			li.addEventListener('mouseleave', function () {
+				if (!desktop || desktop.matches) {
+					if (!li.contains(document.activeElement)) {
+						setSubmenu(false);
+					}
+				}
+			});
+
+			li.addEventListener('focusout', function (e) {
+				if (!li.contains(e.relatedTarget)) {
+					setSubmenu(false);
+				}
+			});
+
+			li.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && li.classList.contains('is-expanded')) {
+					setSubmenu(false);
+					caret.focus();
+				}
 			});
 		});
 	}

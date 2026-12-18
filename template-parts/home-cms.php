@@ -17,6 +17,7 @@ $aurora_modules  = aurora_star_home_active_modules();
 ?>
 <div class="container aurora-star-layout">
 	<div class="ash-wrap">
+		<h1 class="screen-reader-text"><?php echo esc_html( get_bloginfo( 'name', 'display' ) ); ?></h1>
 		<div class="ash-grid">
 			<div class="ash-main">
 
@@ -32,17 +33,15 @@ $aurora_modules  = aurora_star_home_active_modules();
 
 						<div class="post-grid post-grid--list">
 							<?php
-							// 第一页的头条已经占用了第一篇，列表里从第二篇开始。
-							$aurora_skip = $aurora_featured ? 1 : 0;
-							$aurora_i    = 0;
+							// 精选可能来自任意置顶文章，不一定是主查询的第一篇；
+							// 按文章 ID 去重，避免“最新文章”列表重复出现同一篇。
+							$aurora_featured_id = $aurora_featured ? (int) $aurora_featured->ID : 0;
 
 							foreach ( $GLOBALS['wp_query']->posts as $aurora_post ) {
-								if ( $aurora_i < $aurora_skip ) {
-									$aurora_i++;
+								if ( (int) $aurora_post->ID === $aurora_featured_id ) {
 									continue;
 								}
 
-								$aurora_i++;
 								$GLOBALS['post'] = $aurora_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 								setup_postdata( $aurora_post );
 								get_template_part( 'template-parts/content', 'card' );

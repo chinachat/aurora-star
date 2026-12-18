@@ -283,10 +283,40 @@ th {
 }
 
 .menu-item-caret {
-	margin-left: 4px;
+	margin: 0;
 	font-size: 0.75em;
 	color: var(--aurora-star-text-3);
 	transition: transform 0.2s ease;
+	pointer-events: none;
+}
+
+.site-nav li.menu-item-has-children > a {
+	padding-right: 40px;
+}
+
+.aurora-star-submenu-toggle {
+	position: absolute;
+	top: 50%;
+	right: 4px;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--aurora-star-radius-sm);
+	background: transparent;
+	color: var(--aurora-star-text-3);
+	cursor: pointer;
+	transform: translateY(-50%);
+}
+
+.aurora-star-submenu-toggle:hover,
+.aurora-star-submenu-toggle:focus-visible {
+	color: var(--aurora-star-primary);
+	background: var(--aurora-star-primary-soft);
 }
 
 /* 子菜单 */
@@ -310,8 +340,7 @@ th {
 	z-index: 50;
 }
 
-.site-nav li:hover > .sub-menu,
-.site-nav li:focus-within > .sub-menu {
+.site-nav li.is-expanded > .sub-menu {
 	opacity: 1;
 	visibility: visible;
 	transform: translateY(0);
@@ -322,8 +351,7 @@ th {
 	font-size: 0.9em;
 }
 
-.site-nav li:hover > a .menu-item-caret,
-.site-nav li.has-children > a:hover .menu-item-caret {
+.site-nav li.is-expanded > .aurora-star-submenu-toggle .menu-item-caret {
 	transform: rotate(180deg);
 }
 
@@ -399,17 +427,18 @@ th {
 		display: flex;
 	}
 
-	/* 移动端：箭头图标独立承担展开/收起，需提供足够大的点击热区。
+	/* 移动端：独立按钮承担展开/收起，提供足够大的点击热区。
 	   点文字仍走原生跳转，因此父级页面在移动端可以访问。 */
-	.menu-item-caret {
-		margin-left: auto;
-		margin-right: -12px;
-		padding: 12px;
-		font-size: 0.85em;
+	.site-nav li.menu-item-has-children > a {
+		padding-right: 56px;
 	}
 
-	.site-nav li.is-expanded > a .menu-item-caret {
-		transform: rotate(180deg);
+	.aurora-star-submenu-toggle {
+		top: 4px;
+		right: 8px;
+		width: 44px;
+		height: 44px;
+		transform: none;
 	}
 }
 
@@ -833,6 +862,32 @@ a.site-footer__geo-source {
 	display: block;
 	color: inherit;
 	height: 100%;
+	position: relative;
+}
+
+.aurora-pin-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--aurora-star-primary-soft);
+	color: var(--aurora-star-primary);
+	font-size: 0.75em;
+	font-weight: 700;
+	line-height: 1.5;
+	margin-bottom: 12px;
+}
+
+.post-card__pin {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	z-index: 2;
+	margin: 0;
+	background: rgba(255, 255, 255, 0.92);
+	color: #4338ca;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 .post-card__link:hover {

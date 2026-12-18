@@ -30,25 +30,55 @@ function aurora_star_geoip_database_type() {
 		return $memo;
 	}
 
-	// 用 false 作为「未缓存」的哨兵：缓存到空字符串表示「当前没有可用数据库」，
-	// 这样无库的站点不会在每次请求都重新探测。
-	$cached = get_option( 'aurora_star_geoip_type', false );
-	if ( false !== $cached ) {
-		return $memo = (string) $cached;
-	}
-
-	$path = aurora_star_geoip_db_path();
-	if ( '' === $path || ! is_readable( $path ) ) {
-		// 没有库时不写 option，避免无谓的写操作。
+	$version = aurora_star_geoip_file_version();
+	if ( '' === $version ) {
 		return $memo = '';
 	}
 
-	$inspect = aurora_star_geoip_inspect( $path );
+	// 缓存键含文件版本；手动替换数据库后即使没走后台清理也会自动失效。
+	$cached = get_option( 'aurora_star_geoip_type', false );
+	if ( is_array( $cached ) && isset( $cached['version'], $cached['type'] ) && (string) $cached['version'] === $version ) {
+		return $memo = (string) $cached['type'];
+	}
+
+	$inspect = aurora_star_geoip_inspect( aurora_star_geoip_db_path() );
 	$type    = $inspect['ok'] ? $inspect['type'] : '';
 
-	update_option( 'aurora_star_geoip_type', $type );
+	update_option(
+		'aurora_star_geoip_type',
+		array(
+			'version' => $version,
+			'type'    => $type,
+		)
+	);
 
 	return $memo = $type;
+}
+
+/**
+ * 当前数据库文件版本指纹。
+ *
+ * 使用路径、大小、mtime、ctime、inode 计算；读取廉价的 stat()，不哈希
+ * 整个数十 MB 的 mmdb。文件被后台原子替换或手动更新后指纹会变化。
+ *
+ * @return string 无可用文件时返回空串。
+ */
+function aurora_star_geoip_file_version() {
+	static $memo = array();
+
+	$path = aurora_star_geoip_db_path();
+	if ( '' === $path || ! is_readable( $path ) ) {
+		return '';
+	}
+	$stat = @stat( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	if ( ! is_array( $stat ) ) {
+		return '';
+	}
+	$key = implode( '|', array( $path, isset( $stat['size'] ) ? $stat['size'] : 0, isset( $stat['mtime'] ) ? $stat['mtime'] : 0, isset( $stat['ctime'] ) ? $stat['ctime'] : 0, isset( $stat['ino'] ) ? $stat['ino'] : 0 ) );
+	if ( ! isset( $memo[ $key ] ) ) {
+		$memo[ $key ] = md5( $key );
+	}
+	return $memo[ $key ];
 }
 
 /**
@@ -641,17 +671,29 @@ function aurora_star_get_comment_geo( $comment ) {
 	}
 
 	$stored = get_comment_meta( $comment_id, '_aurora_star_geo', true );
+	$version = aurora_star_geoip_file_version();
 
-	// 未解析过时 get_comment_meta 返回 ''；已解析但无结果时会返回空数组。
+	// 数据库不可用时返回已缓存的非空结果；不缓存负结果，安装数据库后
+	// 下次渲染会自动重新查询。
 	if ( is_array( $stored ) ) {
-		return $memo[ $comment_id ] = $stored;
+		if ( isset( $stored['_version'] ) && (string) $stored['_version'] === $version && '' !== $version ) {
+			return $memo[ $comment_id ] = $stored;
+		}
+		if ( '' === $version && ( ! empty( $stored['cc'] ) || ! empty( $stored['country'] ) || ! empty( $stored['region'] ) || ! empty( $stored['city'] ) ) ) {
+			return $memo[ $comment_id ] = $stored;
+		}
+	}
+
+	if ( '' === $version ) {
+		return $memo[ $comment_id ] = array();
 	}
 
 	$ip = is_object( $comment )
 		? (string) $comment->comment_author_IP
 		: (string) get_comment_author_ip( $comment_id );
 
-	$geo = aurora_star_resolve_geo( $ip );
+	$geo               = aurora_star_resolve_geo( $ip );
+	$geo['_version']   = $version;
 
 	/**
 	 * 是否把解析结果写入评论 meta。
@@ -660,7 +702,8 @@ function aurora_star_get_comment_geo( $comment ) {
 	 * @param int  $comment_id 评论 ID。
 	 */
 	if ( apply_filters( 'aurora_star_persist_comment_geo', true, $comment_id ) ) {
-		// 无条件写入（含空数组），作为「已解析」标记，避免每次浏览都重查。
+		// 空解析结果同样带数据库版本；换库后版本不匹配会重查，且不再永久
+		// 把“尚未安装数据库”时的空结果当成已解析。
 		update_comment_meta( $comment_id, '_aurora_star_geo', $geo );
 	}
 
@@ -688,7 +731,12 @@ function aurora_star_comment_geo_on_insert( $comment_id ) {
 		return;
 	}
 
-	$geo = aurora_star_resolve_geo( $ip );
+	$version = aurora_star_geoip_file_version();
+	if ( '' === $version ) {
+		return;
+	}
+	$geo             = aurora_star_resolve_geo( $ip );
+	$geo['_version'] = $version;
 	update_comment_meta( $comment_id, '_aurora_star_geo', $geo );
 }
 add_action( 'wp_insert_comment', 'aurora_star_comment_geo_on_insert' );
@@ -806,7 +854,7 @@ function aurora_star_comment_badges_html( $comment ) {
 	}
 
 	// 徽章本身是纯装饰性元信息，读屏时按组跳过，避免每个评论重复朗读。
-	return '<span class="aurora-comment-badges" aria-label="' . esc_attr__( '评论者信息', 'aurora-star' ) . '">'
+	return '<span class="aurora-comment-badges" role="group" aria-label="' . esc_attr__( '评论者信息', 'aurora-star' ) . '">'
 		. implode( '', $badges ) . '</span>';
 }
 
@@ -833,8 +881,8 @@ function aurora_star_badge_icon( $icon ) {
 /**
  * 评论头像。
  *
- * 默认走 Gravatar（get_avatar 的默认服务）。若站点关闭了头像功能，
- * 仍会按评论邮箱拼出 Gravatar 地址，保证评论区始终有头像。
+ * 默认走 WordPress 的 get_avatar()。若站点关闭头像、隐私插件或过滤器
+ * 返回空结果，必须尊重该结果并回退到本地占位图，不能自行拼 Gravatar URL。
  *
  * @param WP_Comment $comment 评论对象。
  * @param int        $size    尺寸。
@@ -860,18 +908,8 @@ function aurora_star_comment_avatar( $comment, $size = 48 ) {
 
 	$avatar = get_avatar( $comment, $size, $default, $alt, $attrs );
 
-	// get_avatar() 在站点关闭头像（show_avatars=off）时返回空串。
-	if ( ! $avatar && ! empty( $comment->comment_author_email ) ) {
-		$hash = md5( strtolower( trim( (string) $comment->comment_author_email ) ) );
-		$url  = 'https://secure.gravatar.com/avatar/' . $hash
-			. '?s=' . $size . '&d=' . rawurlencode( $default ) . '&r=g';
-
-		$avatar = '<img class="aurora-comment-avatar-img" src="' . esc_url( $url )
-			. '" alt="' . esc_attr( $alt ) . '" width="' . $size . '" height="' . $size
-			. '" loading="lazy" decoding="async" />';
-	}
-
-	// 无邮箱（如由后台代发的评论）时退化为本地占位图，避免布局塌陷。
+	// 关闭头像或 get_avatar() 被隐私过滤器置空时，只使用本地占位图。
+	// 不重新拼 secure.gravatar.com URL，避免绕过 show_avatars / pre_get_avatar。
 	if ( ! $avatar ) {
 		$avatar = '<img class="aurora-comment-avatar-img aurora-comment-avatar-img--fallback" src="'
 			. esc_url( AURORA_STAR_URI . '/assets/img/avatar-fallback.svg' )

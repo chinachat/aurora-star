@@ -28,6 +28,8 @@
 	var i18n = config.i18n || {};
 	var previewTimer = null;
 	var lastPreview = '';
+	var imageFrame = null;
+	var savedSelection = null;
 
 	/**
 	 * 统计字数（中英混排）。
@@ -195,6 +197,122 @@
 	}
 
 	/**
+	 * 转义 Markdown 图片替代文本。
+	 *
+	 * @param {string} text 文本。
+	 * @return {string}
+	 */
+	function escapeMarkdownLabel( text ) {
+		return String( text || '' )
+			.replace( /\\/g, '\\\\' )
+			.replace( /([\[\]`*_~])/g, '\\$1' )
+			.replace( /\s+/g, ' ' )
+			.trim();
+	}
+
+	/**
+	 * 转义 Markdown 图片地址中的空格 / 括号，避免附件文件名破坏图片语法。
+	 *
+	 * @param {string} url 地址。
+	 * @return {string}
+	 */
+	function escapeMarkdownUrl( url ) {
+		return String( url || '' )
+			.replace( /\\/g, '%5C' )
+			.replace( /[()]/g, function ( ch ) { return '\\' + ch; } )
+			.replace( /[<>\s]/g, function ( ch ) { return encodeURIComponent( ch ); } );
+	}
+
+	/**
+	 * 把媒体库返回的附件插入到打开媒体框前保存的选区，并把光标移到插入内容之后。
+	 *
+	 * @param {Object} attachment 附件 JSON。
+	 */
+	function insertSelectedImage( attachment ) {
+		if ( ! attachment ) {
+			return;
+		}
+		var url = attachment.url || '';
+		if ( ! url && attachment.sizes ) {
+			if ( attachment.sizes.full && attachment.sizes.full.url ) {
+				url = attachment.sizes.full.url;
+			} else if ( attachment.sizes.large && attachment.sizes.large.url ) {
+				url = attachment.sizes.large.url;
+			}
+		}
+		if ( ! url ) {
+			return;
+		}
+
+		var alt = attachment.alt || attachment.title || attachment.filename || '';
+		var snippet = '![' + escapeMarkdownLabel( alt ) + '](' + escapeMarkdownUrl( url ) + ')';
+		var range = savedSelection || {
+			start: textarea.selectionStart,
+			end: textarea.selectionEnd,
+			scrollTop: textarea.scrollTop
+		};
+		var value = textarea.value;
+		var start = Math.max( 0, Math.min( range.start, value.length ) );
+		var end = Math.max( start, Math.min( range.end, value.length ) );
+
+		textarea.value = value.substring( 0, start ) + snippet + value.substring( end );
+		var caret = start + snippet.length;
+		textarea.scrollTop = range.scrollTop || 0;
+
+		// 更新保存的选区为“插入后的光标位置”。随后的 close 事件会据此 focus
+		// 并把光标放回这里；取消媒体框时保存的仍是原选区。
+		savedSelection = { start: caret, end: caret, scrollTop: textarea.scrollTop };
+		onChange();
+	}
+
+	/**
+	 * 打开 WordPress 媒体库选择图片；媒体框关闭后恢复焦点与选区。
+	 */
+	function openImageLibrary() {
+		if ( ! window.wp || typeof window.wp.media !== 'function' ) {
+			// 极端降级：媒体库脚本不可用时保留原占位插入，不阻断编辑。
+			wrap( '![', '](https://)', '图片说明' );
+			return;
+		}
+
+		savedSelection = {
+			start: textarea.selectionStart,
+			end: textarea.selectionEnd,
+			scrollTop: textarea.scrollTop
+		};
+
+		if ( ! imageFrame ) {
+			imageFrame = window.wp.media( {
+				title: i18n.mediaTitle || '从媒体库选择图片',
+				button: { text: i18n.mediaButton || '插入图片' },
+				library: { type: 'image' },
+				multiple: false
+			} );
+
+			imageFrame.on( 'select', function () {
+				var selection = imageFrame.state().get( 'selection' );
+				var attachments = selection ? selection.toJSON() : [];
+				insertSelectedImage( attachments && attachments[0] );
+			} );
+
+			imageFrame.on( 'close', function () {
+				var range = savedSelection;
+				savedSelection = null;
+				if ( ! range ) {
+					return;
+				}
+				textarea.focus();
+				textarea.setSelectionRange( range.start, range.end );
+				if ( typeof range.scrollTop === 'number' ) {
+					textarea.scrollTop = range.scrollTop;
+				}
+			} );
+		}
+
+		imageFrame.open();
+	}
+
+	/**
 	 * 工具栏动作。
 	 *
 	 * @param {string} action 动作。
@@ -226,7 +344,7 @@
 				wrap( '[', '](https://)', '链接文字' );
 				break;
 			case 'image':
-				wrap( '![', '](https://)', '图片说明' );
+				openImageLibrary();
 				break;
 			case 'quote':
 				prefixLines( '> ' );

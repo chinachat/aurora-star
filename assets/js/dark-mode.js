@@ -29,6 +29,16 @@
 		return systemPrefersDark() ? 'dark' : 'light';
 	}
 
+	function resolveAutoTheme() {
+		if (darkByTime) {
+			var hour = new Date().getHours();
+			if (hour >= 20 || hour < 6) {
+				return 'dark';
+			}
+		}
+		return resolveTheme(darkDefault);
+	}
+
 	function init() {
 		// 本脚本在 <head> 中同步执行，此时 documentElement 已存在，
 		// 因此在首屏渲染前写入 data-theme，避免暗色用户看到白屏闪烁。
@@ -40,11 +50,8 @@
 		var theme;
 		if (stored) {
 			theme = stored;
-		} else if (darkByTime) {
-			var hour = new Date().getHours();
-			theme = (hour >= 20 || hour < 6) ? 'dark' : resolveTheme(darkDefault);
 		} else {
-			theme = resolveTheme(darkDefault);
+			theme = resolveAutoTheme();
 		}
 		applyTheme(theme);
 	}
@@ -75,7 +82,7 @@
 		var listener = function () {
 			try {
 				if (!localStorage.getItem(STORAGE_KEY)) {
-					applyTheme(resolveTheme('system'));
+					applyTheme(resolveAutoTheme());
 				}
 			} catch (e) { /* 忽略 */ }
 		};

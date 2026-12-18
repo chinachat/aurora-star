@@ -189,6 +189,8 @@ class Mdp_Admin {
 				'rendering'      => __( '正在渲染…', 'wp-markdown-publisher' ),
 				'renderDone'     => __( '渲染完成。', 'wp-markdown-publisher' ),
 				'uploadFailed'   => __( '上传失败。', 'wp-markdown-publisher' ),
+				'mediaTitle'     => __( '从媒体库选择图片', 'wp-markdown-publisher' ),
+				'mediaButton'    => __( '插入图片', 'wp-markdown-publisher' ),
 			),
 		);
 
@@ -198,7 +200,9 @@ class Mdp_Admin {
 		}
 
 		if ( $is_editor_page ) {
-			wp_enqueue_script( 'mdp-editor', MDP_URL . 'editor.js', array(), MDP_VERSION, true );
+			// Markdown 工具栏的图片按钮使用 wp.media 模态框；必须先加载媒体库脚本。
+			wp_enqueue_media();
+			wp_enqueue_script( 'mdp-editor', MDP_URL . 'editor.js', array( 'media-views' ), MDP_VERSION, true );
 			wp_localize_script( 'mdp-editor', 'mdpEditor', $config );
 		}
 	}

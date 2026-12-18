@@ -29,6 +29,9 @@ get_header();
 
 			<header class="entry-header">
 				<?php the_title( '<h1 class="entry-title">', '</h1>' ); ?>
+				<?php if ( is_sticky() ) : ?>
+					<span class="aurora-pin-badge"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> <?php esc_html_e( '置顶文章', 'aurora-star' ); ?></span>
+				<?php endif; ?>
 
 				<div class="entry-meta">
 					<span class="entry-meta__item">
@@ -58,7 +61,7 @@ get_header();
 				if ( ! empty( $aurora_star_toc_html ) ) :
 					?>
 					<?php echo $aurora_star_toc_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-					<button type="button" class="aurora-star-toc-mobile-btn" data-toc-mobile-btn aria-label="<?php esc_attr_e( '打开文章目录', 'aurora-star' ); ?>">
+					<button type="button" class="aurora-star-toc-mobile-btn" data-toc-mobile-btn aria-controls="aurora-star-toc-panel" aria-expanded="false" aria-label="<?php esc_attr_e( '打开文章目录', 'aurora-star' ); ?>">
 						<i class="fa-solid fa-list" aria-hidden="true"></i>
 					</button>
 				<?php endif; ?>

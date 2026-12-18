@@ -147,7 +147,7 @@ class Mdp_Frontend {
 				wp_enqueue_style( 'mdp-frontend' );
 				return;
 			}
-			if ( $post && false !== strpos( (string) $post->post_content, '[markdown' ) ) {
+			if ( $post && ( false !== strpos( (string) $post->post_content, '[markdown' ) || false !== strpos( (string) $post->post_content, '[md]' ) || false !== strpos( (string) $post->post_content, '[md ' ) ) ) {
 				wp_enqueue_style( 'mdp-frontend' );
 			}
 		}

@@ -22,6 +22,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</div>
 		<?php endif; ?>
 
+		<?php if ( is_sticky() ) : ?>
+			<span class="aurora-pin-badge post-card__pin"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> <?php esc_html_e( '置顶', 'aurora-star' ); ?></span>
+		<?php endif; ?>
+
 		<div class="post-card__body">
 			<?php
 			$cats = get_the_category();

@@ -187,8 +187,8 @@
 				return;
 			}
 			var willCollapse = !isCollapsed(item);
-			// 用户手动操作：若展开则清除标记，若折叠则记录。
-			if (!willCollapse) {
+			// 用户手动操作：若折叠则记录，若展开则清除标记。
+			if (willCollapse) {
 				item.dataset.userCollapsed = '1';
 			} else {
 				delete item.dataset.userCollapsed;
@@ -201,6 +201,7 @@
 		toggleBtn.addEventListener('click', function () {
 			var collapsed = toc.classList.toggle('is-collapsed');
 			toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+			toggleBtn.setAttribute('aria-label', collapsed ? '展开文章目录' : '折叠文章目录');
 		});
 	}
 
@@ -209,7 +210,9 @@
 	if (mobileBtn) {
 		mobileBtn.addEventListener('click', function () {
 			userToggled = true;
-			toc.classList.toggle('is-visible');
+			var visible = toc.classList.toggle('is-visible');
+			mobileBtn.setAttribute('aria-expanded', visible ? 'true' : 'false');
+			mobileBtn.setAttribute('aria-label', visible ? '关闭文章目录' : '打开文章目录');
 		});
 	}
 
@@ -222,6 +225,10 @@
 		// 窄屏下不覆盖用户手动展开的状态。
 		if (!userToggled) {
 			toc.classList.remove('is-visible');
+			if (mobileBtn) {
+				mobileBtn.setAttribute('aria-expanded', 'false');
+				mobileBtn.setAttribute('aria-label', '打开文章目录');
+			}
 		}
 	}
 

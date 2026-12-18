@@ -51,6 +51,17 @@ if ( defined( 'MDP_VERSION' ) || class_exists( 'Mdp_Plugin', false ) ) {
 文章正文（`post_content`）保存的始终是**渲染后的 HTML**，
 所以即使哪天不用本主题了，文章内容也不会丢。
 
+## 安全边界（v2.3.2 起）
+
+- `_mdp_markdown`、`_mdp_enabled`、`_mdp_toc` 是内部元数据，不通过核心 REST 暴露；
+  `_mdp_toc` 另有 `wp_kses_post` 清理，`[mdp_toc]` 输出前再次过滤。
+- `Mdp_Plugin::render( $markdown, $args, $trusted = false )` 默认按不可信内容做 KSES。
+  预览、读取回退、短代码始终使用默认值；保存与重渲染只在**原文作者**拥有
+  `unfiltered_html` 时才传 `$trusted = true`，不能按当前管理员权限判断。
+- 解析输入上限为 512 KB / 50,000 行 / 最大块嵌套 32；导入单文件上限 512 KB，
+  ZIP 最多 500 个条目、累计解压 5 MB（均可用过滤器覆盖）。
+- `front matter` 的 `meta_*` 只写公开、非受保护元数据键。
+
 ## 命名空间
 
 模块内部沿用插件原来的 `Mdp_*` 类名、`MDP_*` 常量与 `_mdp_*` 键名，

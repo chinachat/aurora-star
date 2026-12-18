@@ -35,6 +35,7 @@
 	var dragStart = { x: 0, y: 0 };
 	var translate = { x: 0, y: 0 };
 	var lastFocused = null;
+	var inerted = [];
 
 	function build() {
 		lightbox = document.createElement('div');
@@ -110,6 +111,29 @@
 		// 键盘。
 		document.addEventListener('keydown', function (e) {
 			if (!lightbox.classList.contains('is-open')) {
+				return;
+			}
+			if (e.key === 'Tab') {
+				var focusable = Array.prototype.slice.call(lightbox.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(function (el) {
+					return el.getClientRects().length > 0;
+				});
+				if (!focusable.length) {
+					e.preventDefault();
+					return;
+				}
+				var first = focusable[0];
+				var last = focusable[focusable.length - 1];
+				var active = document.activeElement;
+				if (!lightbox.contains(active)) {
+					e.preventDefault();
+					first.focus();
+				} else if (e.shiftKey && active === first) {
+					e.preventDefault();
+					last.focus();
+				} else if (!e.shiftKey && active === last) {
+					e.preventDefault();
+					first.focus();
+				}
 				return;
 			}
 			switch (e.key) {
@@ -249,6 +273,16 @@
 		load(index);
 		lightbox.classList.add('is-open');
 		document.body.style.overflow = 'hidden';
+		// aria-modal 必须配合真实的模态行为：让对话框外的内容不可聚焦、
+		// 不被读屏浏览，并记录原状态以便关闭时原样恢复。
+		inerted = [];
+		Array.prototype.forEach.call(document.body.children, function (el) {
+			if (el === lightbox) {
+				return;
+			}
+			inerted.push({ el: el, wasInert: el.hasAttribute('inert') });
+			el.setAttribute('inert', '');
+		});
 		var closeBtn = lightbox.querySelector('[data-lb-close]');
 		if (closeBtn) {
 			closeBtn.focus();
@@ -259,6 +293,12 @@
 		lightbox.classList.remove('is-open');
 		document.body.style.overflow = '';
 		reset();
+		inerted.forEach(function (entry) {
+			if (!entry.wasInert) {
+				entry.el.removeAttribute('inert');
+			}
+		});
+		inerted = [];
 		// 关闭后把焦点还给触发元素，避免键盘用户丢失位置。
 		if (lastFocused && typeof lastFocused.focus === 'function') {
 			lastFocused.focus();
@@ -288,7 +328,7 @@
 				img.setAttribute('tabindex', '0');
 				img.setAttribute('role', 'button');
 				if (!img.getAttribute('aria-label')) {
-					img.setAttribute('aria-label', l10n('openImage', '放大图片'));
+					img.setAttribute('aria-label', img.alt || l10n('openImage', '放大图片'));
 				}
 
 				var handler = function () {

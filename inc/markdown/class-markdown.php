@@ -23,7 +23,7 @@ if ( class_exists( 'Mdp_Markdown', false ) ) {
 class Mdp_Markdown {
 
 	/** 解析器版本（用于判断文章是否需要重新渲染）。 */
-	const VERSION = '1.0.2';
+	const VERSION = '1.0.3';
 
 	/** 行内占位符分隔符。 */
 	const PH = "\x1A";
@@ -48,6 +48,9 @@ class Mdp_Markdown {
 		'toc_min'       => 1,      // 目录包含的最小标题级别。
 		'toc_max'       => 4,      // 目录包含的最大标题级别。
 		'toc_title'     => '目录',
+		'max_input_bytes' => 524288, // 512 KB：防止超大输入拖垮 PHP 请求。
+		'max_lines'       => 50000,
+		'max_nesting'     => 32,     // 引用 / 列表的最大递归嵌套。
 	);
 
 	/**
@@ -100,6 +103,13 @@ class Mdp_Markdown {
 	protected $deferred_block = array();
 
 	/**
+	 * 当前块级递归深度。
+	 *
+	 * @var int
+	 */
+	protected $block_depth = 0;
+
+	/**
 	 * 构造。
 	 *
 	 * @param array $options 选项。
@@ -115,8 +125,14 @@ class Mdp_Markdown {
 	 * @return array { html, toc, toc_html, headings, words, parser }
 	 */
 	public function parse( $markdown ) {
+		$markdown = (string) $markdown;
+		$error    = $this->validateInput( $markdown );
+		if ( '' !== $error ) {
+			throw new LengthException( $error );
+		}
+
 		$this->reset();
-		$markdown = $this->normalize( (string) $markdown );
+		$markdown = $this->normalize( $markdown );
 		$lines    = explode( "\n", $markdown );
 
 		$html = $this->parseBlocks( $lines );
@@ -136,6 +152,25 @@ class Mdp_Markdown {
 			'words'    => $this->wordCount( $markdown ),
 			'parser'   => self::VERSION,
 		);
+	}
+
+	/**
+	 * 校验输入大小 / 行数是否超过解析器上限。
+	 *
+	 * @param string $markdown 原文。
+	 * @return string 空串表示通过，否则为错误信息。
+	 */
+	public function validateInput( $markdown ) {
+		$markdown  = (string) $markdown;
+		$max_bytes = isset( $this->options['max_input_bytes'] ) ? max( 1, (int) $this->options['max_input_bytes'] ) : 524288;
+		if ( strlen( $markdown ) > $max_bytes ) {
+			return sprintf( 'Markdown 内容超过解析上限（%d 字节）。', $max_bytes );
+		}
+		$max_lines = isset( $this->options['max_lines'] ) ? max( 1, (int) $this->options['max_lines'] ) : 50000;
+		if ( substr_count( $markdown, "\n" ) + 1 > $max_lines ) {
+			return sprintf( 'Markdown 行数超过解析上限（%d 行）。', $max_lines );
+		}
+		return '';
 	}
 
 	/**
@@ -191,6 +226,17 @@ class Mdp_Markdown {
 		$this->toc        = array();
 		$this->used_ids   = array();
 		$this->deferred   = array();
+		$this->block_depth = 0;
+	}
+
+	/**
+	 * 运行时最大块级嵌套深度。
+	 *
+	 * @return int
+	 */
+	protected function maxNesting() {
+		$value = isset( $this->options['max_nesting'] ) ? (int) $this->options['max_nesting'] : 32;
+		return max( 1, min( 128, $value ) );
 	}
 
 	// ---------------------------------------------------------------------
@@ -331,12 +377,21 @@ class Mdp_Markdown {
 
 			// 引用块。
 			if ( preg_match( '/^ {0,3}>/', $line ) ) {
+				if ( $this->block_depth >= $this->maxNesting() ) {
+					// 超过嵌套上限后按普通段落降级，避免递归耗尽内存。
+					$i = $this->parseParagraph( $lines, $i, $html );
+					continue;
+				}
 				$i     = $this->parseBlockquote( $lines, $i, $html );
 				continue;
 			}
 
 			// 列表。
 			if ( preg_match( '/^( {0,3})([-+*]|\d{1,9}[.)])(?:[ \t]+(.*)|[ \t]*)$/', $line ) ) {
+				if ( $this->block_depth >= $this->maxNesting() ) {
+					$i = $this->parseParagraph( $lines, $i, $html );
+					continue;
+				}
 				$i     = $this->parseList( $lines, $i, $html );
 				continue;
 			}
@@ -687,7 +742,10 @@ class Mdp_Markdown {
 			$i++;
 		}
 
-		$html .= "<blockquote>\n" . $this->parseBlocks( $buf ) . "</blockquote>\n";
+		$this->block_depth++;
+		$inner = $this->parseBlocks( $buf );
+		$this->block_depth--;
+		$html .= "<blockquote>\n" . $inner . "</blockquote>\n";
 
 		return $i;
 	}
@@ -823,7 +881,9 @@ class Mdp_Markdown {
 				$task    = '<input type="checkbox" class="mdp-task" disabled="disabled"' . ( $checked ? ' checked="checked"' : '' ) . ' /> ';
 			}
 
+			$this->block_depth++;
 			$content = $this->parseBlocks( $raw );
+			$this->block_depth--;
 
 			if ( ! $loose ) {
 				$content = preg_replace( '/^<p>(.*?)<\/p>\n?/s', '$1', $content, 1 );
@@ -1200,7 +1260,7 @@ class Mdp_Markdown {
 		}
 
 		$result = preg_replace_callback(
-			'#\[(?:/[A-Za-z_][A-Za-z0-9_-]*|[A-Za-z_][A-Za-z0-9_-]*[ \t][^\[\]]*|[A-Za-z_][A-Za-z0-9_-]*/)\](?![\(\[])#',
+			$this->shortcodeTagPattern(),
 			function ( $m ) use ( &$ph ) {
 				return $this->placeholder( $m[0], $ph );
 			},
@@ -1208,6 +1268,35 @@ class Mdp_Markdown {
 		);
 
 		return ( null === $result ) ? $text : $result;
+	}
+
+	/**
+	 * 短码形状标签的匹配式。
+	 *
+	 * 不跨 `<` / `>` 或占位符，避免把包含真实 HTML 的方括号内容整体
+	 * 占位后绕过 allow_html=false 的文本转义。
+	 *
+	 * @return string
+	 */
+	protected function shortcodeTagPattern() {
+		return '#\[(?:/[A-Za-z_][A-Za-z0-9_-]*|[A-Za-z_][A-Za-z0-9_-]*[ \t][^\[\]<>\x1A\x1B]*|[A-Za-z_][A-Za-z0-9_-]*/)\](?![\(\[])#';
+	}
+
+	/**
+	 * 查找当前文本里短码形状标签的字节区间。
+	 *
+	 * @param string $text 文本。
+	 * @return array<int,array{0:int,1:int}>
+	 */
+	protected function findShortcodeTagRanges( $text ) {
+		$ranges = array();
+		if ( false === strpos( $text, '[' ) || ! preg_match_all( $this->shortcodeTagPattern(), $text, $matches, PREG_OFFSET_CAPTURE ) ) {
+			return $ranges;
+		}
+		foreach ( $matches[0] as $hit ) {
+			$ranges[] = array( (int) $hit[1], (int) $hit[1] + strlen( $hit[0] ) );
+		}
+		return $ranges;
 	}
 
 	/**
@@ -1234,15 +1323,42 @@ class Mdp_Markdown {
 		if ( empty( $ph ) ) {
 			return $text;
 		}
-		$out = preg_replace_callback(
-			'/' . self::PH . '(\d+)' . self::PH . '/',
-			function ( $m ) use ( $ph ) {
-				$i = (int) $m[1];
-				return isset( $ph[ $i ] ) ? $ph[ $i ] : '';
-			},
-			$text
-		);
-		return ( null === $out ) ? $text : $out;
+
+		// 占位符可以嵌套（例如链接文字里有行内代码）。preg_replace_callback()
+		// 不会扫描替换结果，因此要逐轮还原，直到不再含占位符。
+		$max_passes = min( 32, count( $ph ) + 1 );
+		for ( $pass = 0; $pass < $max_passes; $pass++ ) {
+			if ( false === strpos( $text, self::PH ) ) {
+				break;
+			}
+			$out = preg_replace_callback(
+				'/' . self::PH . '(\d+)' . self::PH . '/',
+				function ( $m ) use ( $ph ) {
+					$i = (int) $m[1];
+					return isset( $ph[ $i ] ) ? $ph[ $i ] : '';
+				},
+				$text
+			);
+			if ( null === $out ) {
+				break;
+			}
+			$text = $out;
+		}
+		return $text;
+	}
+
+	/**
+	 * 把占位符还原成不含 HTML 标签的纯文本，用于 URL、title、alt 等
+	 * 属性上下文 - 绝不能把代码 / 原始 HTML 片段直接塞进属性。
+	 *
+	 * @param string $text 文本。
+	 * @param array  $ph   占位符表。
+	 * @return string
+	 */
+	protected function resolvePlaceholderText( $text, $ph ) {
+		$html = $this->restore( (string) $text, $ph );
+		$text = html_entity_decode( strip_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return trim( preg_replace( '/\s+/u', ' ', $text ) );
 	}
 
 	/**
@@ -1257,15 +1373,27 @@ class Mdp_Markdown {
 			return $text;
 		}
 
-		$out = '';
-		$len = strlen( $text );
-		$i   = 0;
+		$out            = '';
+		$len            = strlen( $text );
+		$i              = 0;
+		$shortcodes     = $this->findShortcodeTagRanges( $text );
+		$shortcode_idx  = 0;
+		$shortcode_count = count( $shortcodes );
 
 		while ( $i < $len ) {
 			$pos = strpos( $text, '`', $i );
 			if ( false === $pos ) {
 				$out .= substr( $text, $i );
 				break;
+			}
+			// 原始短码标签及其属性不解析 Markdown（反引号按字面保留）。
+			while ( $shortcode_idx < $shortcode_count && $shortcodes[ $shortcode_idx ][1] <= $pos ) {
+				$shortcode_idx++;
+			}
+			if ( $shortcode_idx < $shortcode_count && $pos >= $shortcodes[ $shortcode_idx ][0] && $pos < $shortcodes[ $shortcode_idx ][1] ) {
+				$out .= substr( $text, $i, $shortcodes[ $shortcode_idx ][1] - $i );
+				$i    = $shortcodes[ $shortcode_idx ][1];
+				continue;
 			}
 			// 被转义的反引号留给转义处理。
 			if ( $pos > 0 && '\\' === $text[ $pos - 1 ] ) {
@@ -1407,12 +1535,14 @@ class Mdp_Markdown {
 	 */
 	protected function protectLinks( $text, &$ph, $depth ) {
 		if ( strpos( $text, '[' ) === false ) {
-			return $this->protectBareLinks( $text, $ph );
+			return ( $depth > 0 ) ? $text : $this->protectBareLinks( $text, $ph );
 		}
 
-		$out = '';
-		$len = strlen( $text );
-		$i   = 0;
+		$out      = '';
+		$len      = strlen( $text );
+		$i        = 0;
+		$brackets = $this->buildPairMap( $text, '[', ']' );
+		$parens   = null;
 
 		while ( $i < $len ) {
 			$ch = $text[ $i ];
@@ -1429,7 +1559,14 @@ class Mdp_Markdown {
 				continue;
 			}
 
-			$labelEnd = $this->findClosingBracket( $text, $start );
+			// 链接标签内部不得再生成链接；图片仍允许（例如链接里的徽章图）。
+			if ( ! $isImage && $depth > 0 ) {
+				$out .= $ch;
+				$i++;
+				continue;
+			}
+
+			$labelEnd = isset( $brackets[ $start ] ) ? $brackets[ $start ] : false;
 			if ( false === $labelEnd ) {
 				$out .= substr( $text, $i, $start - $i + 1 );
 				$i    = $start + 1;
@@ -1442,11 +1579,15 @@ class Mdp_Markdown {
 
 			// 行内链接：](url "title")
 			if ( $after < $len && '(' === $text[ $after ] ) {
-				$close = $this->findClosingParen( $text, $after );
+				if ( null === $parens ) {
+					$parens = $this->buildPairMap( $text, '(', ')' );
+				}
+				$close = isset( $parens[ $after ] ) ? $parens[ $after ] : false;
 				if ( false !== $close ) {
-					$inside          = substr( $text, $after + 1, $close - $after - 1 );
+					$inside          = $this->resolvePlaceholderText( substr( $text, $after + 1, $close - $after - 1 ), $ph );
 					$dest            = $this->splitDestination( $inside );
-					$out            .= $this->placeholder( $this->makeLink( $dest[0], $dest[1], $label, $isImage, $depth ), $ph );
+					$plain_label     = $this->resolvePlaceholderText( $label, $ph );
+					$out            .= $this->placeholder( $this->makeLink( $dest[0], $dest[1], $label, $isImage, $depth, $plain_label ), $ph );
 					$i               = $close + 1;
 					$done            = true;
 				}
@@ -1457,7 +1598,7 @@ class Mdp_Markdown {
 				$ref  = $label;
 				$next = $after;
 				if ( $after < $len && '[' === $text[ $after ] ) {
-					$refEnd = $this->findClosingBracket( $text, $after );
+					$refEnd = isset( $brackets[ $after ] ) ? $brackets[ $after ] : false;
 					if ( false !== $refEnd ) {
 						$inner = substr( $text, $after + 1, $refEnd - $after - 1 );
 						$ref   = ( '' === $inner ) ? $label : $inner;
@@ -1467,7 +1608,8 @@ class Mdp_Markdown {
 				$key = $this->refKey( $ref );
 				if ( isset( $this->refs[ $key ] ) ) {
 					$def  = $this->refs[ $key ];
-					$out .= $this->placeholder( $this->makeLink( $def['url'], $def['title'], $label, $isImage, $depth ), $ph );
+					$plain_label = $this->resolvePlaceholderText( $label, $ph );
+					$out .= $this->placeholder( $this->makeLink( $def['url'], $def['title'], $label, $isImage, $depth, $plain_label ), $ph );
 					$i    = $next;
 					$done = true;
 				}
@@ -1479,7 +1621,7 @@ class Mdp_Markdown {
 			}
 		}
 
-		return $this->protectBareLinks( $out, $ph );
+		return ( $depth > 0 ) ? $out : $this->protectBareLinks( $out, $ph );
 	}
 
 	/**
@@ -1526,22 +1668,8 @@ class Mdp_Markdown {
 	 * @return int|false
 	 */
 	protected function findClosingBracket( $text, $open ) {
-		$len   = strlen( $text );
-		$depth = 0;
-		for ( $i = $open; $i < $len; $i++ ) {
-			$ch = $text[ $i ];
-			if ( '[' === $ch ) {
-				$depth++;
-			} elseif ( ']' === $ch ) {
-				$depth--;
-				if ( 0 === $depth ) {
-					return $i;
-				}
-			} elseif ( "\n" === $ch && $i + 1 < $len && "\n" === $text[ $i + 1 ] ) {
-				return false;
-			}
-		}
-		return false;
+		$map = $this->buildPairMap( $text, '[', ']' );
+		return isset( $map[ $open ] ) ? $map[ $open ] : false;
 	}
 
 	/**
@@ -1552,22 +1680,41 @@ class Mdp_Markdown {
 	 * @return int|false
 	 */
 	protected function findClosingParen( $text, $open ) {
+		$map = $this->buildPairMap( $text, '(', ')' );
+		return isset( $map[ $open ] ) ? $map[ $open ] : false;
+	}
+
+	/**
+	 * 一次线性扫描建立所有括号配对，语义与原 findClosing* 一致：
+	 * 只在同一段内配对（遇到空行停止），不跨越空行。
+	 *
+	 * @param string $text  文本。
+	 * @param string $open  开符号（单字节）。
+	 * @param string $close 闭符号（单字节）。
+	 * @return array<int,int> open 位置 => close 位置。
+	 */
+	protected function buildPairMap( $text, $open, $close ) {
+		$map   = array();
+		$stack = array();
 		$len   = strlen( $text );
-		$depth = 0;
-		for ( $i = $open; $i < $len; $i++ ) {
+
+		for ( $i = 0; $i < $len; $i++ ) {
 			$ch = $text[ $i ];
-			if ( '(' === $ch ) {
-				$depth++;
-			} elseif ( ')' === $ch ) {
-				$depth--;
-				if ( 0 === $depth ) {
-					return $i;
-				}
-			} elseif ( "\n" === $ch && $i + 1 < $len && "\n" === $text[ $i + 1 ] ) {
-				return false;
+			if ( "\n" === $ch && $i + 1 < $len && "\n" === $text[ $i + 1 ] ) {
+				// 原扫描函数遇到空行即返回未找到，这里同样清空当前段栈。
+				$stack = array();
+				$i++;
+				continue;
+			}
+			if ( $open === $ch ) {
+				$stack[] = $i;
+			} elseif ( $close === $ch && ! empty( $stack ) ) {
+				$open_pos         = array_pop( $stack );
+				$map[ $open_pos ] = $i;
 			}
 		}
-		return false;
+
+		return $map;
 	}
 
 	/**
@@ -1605,25 +1752,27 @@ class Mdp_Markdown {
 	/**
 	 * 生成链接/图片 HTML。
 	 *
-	 * @param string $url     地址。
-	 * @param string $title   标题。
-	 * @param string $label   文本。
-	 * @param bool   $isImage 是否图片。
-	 * @param int    $depth   深度。
+	 * @param string $url         地址。
+	 * @param string $title       标题。
+	 * @param string $label       文本（可含外层占位符）。
+	 * @param bool   $isImage     是否图片。
+	 * @param int    $depth       深度。
+	 * @param string $plain_label 已还原为纯文本的标签，用于属性上下文。
 	 * @return string
 	 */
-	protected function makeLink( $url, $title, $label, $isImage, $depth ) {
+	protected function makeLink( $url, $title, $label, $isImage, $depth, $plain_label = '' ) {
 		$url   = $this->sanitizeUrl( $url );
 		$title = trim( (string) $title );
 		$attr  = ( '' !== $title ) ? ' title="' . $this->esc( $title ) . '"' : '';
 
 		if ( $isImage ) {
-			$alt = $this->plainText( $label );
+			$alt = $this->plainText( '' !== $plain_label ? $plain_label : $label );
 			return '<img src="' . $this->esc( $url ) . '" alt="' . $this->esc( $alt ) . '"' . $attr . ' />';
 		}
 
-		// 链接内不允许再嵌套链接。
-		$inner = ( $depth > 0 ) ? $this->escapeText( $label ) : $this->parseInline( $label, $depth + 1 );
+		// protectLinks() 在 depth > 0 时不再生成普通链接；这里仍允许行内代码、
+		// 强调和图片。外层占位符由 restore() 的多轮还原补齐。
+		$inner = $this->parseInline( $label, $depth + 1 );
 
 		return '<a href="' . $this->esc( $url ) . '"' . $attr . '>' . $inner . '</a>';
 	}
@@ -1700,7 +1849,13 @@ class Mdp_Markdown {
 			return $text;
 		}
 
-		$stack = array();
+		// 按分隔符分别维护开栈。原实现每个 closer 都从总栈尾部向前
+		// 全扫，不同类型分隔符交替时是 O(n²)。同字符的匹配语义不变。
+		$stacks = array(
+			'*' => array(),
+			'_' => array(),
+			'~' => array(),
+		);
 		$total = count( $nodes );
 
 		for ( $i = 0; $i < $total; $i++ ) {
@@ -1712,23 +1867,16 @@ class Mdp_Markdown {
 				$guard = 0;
 				while ( $nodes[ $i ]['n'] > 0 && $guard < 64 ) {
 					$guard++;
-					$found = -1;
-					for ( $k = count( $stack ) - 1; $k >= 0; $k-- ) {
-						$oi = $stack[ $k ];
-						if ( $nodes[ $oi ]['n'] <= 0 ) {
-							array_splice( $stack, $k, 1 );
-							continue;
-						}
-						if ( $nodes[ $oi ]['c'] === $nodes[ $i ]['c'] ) {
-							$found = $k;
-							break;
-						}
+					$char  = $nodes[ $i ]['c'];
+
+					while ( ! empty( $stacks[ $char ] ) && $nodes[ end( $stacks[ $char ] ) ]['n'] <= 0 ) {
+						array_pop( $stacks[ $char ] );
 					}
-					if ( $found < 0 ) {
+					if ( empty( $stacks[ $char ] ) ) {
 						break;
 					}
 
-					$oi  = $stack[ $found ];
+					$oi  = end( $stacks[ $char ] );
 					$use = ( $nodes[ $oi ]['n'] >= 2 && $nodes[ $i ]['n'] >= 2 ) ? 2 : 1;
 					$tag = ( '~' === $nodes[ $i ]['c'] ) ? 'del' : ( ( 2 === $use ) ? 'strong' : 'em' );
 					if ( '~' === $nodes[ $i ]['c'] && ( $nodes[ $oi ]['n'] < 2 || $nodes[ $i ]['n'] < 2 ) ) {
@@ -1741,13 +1889,13 @@ class Mdp_Markdown {
 					$nodes[ $i ]['b']  .= '</' . $tag . '>';
 
 					if ( $nodes[ $oi ]['n'] <= 0 ) {
-						array_splice( $stack, $found, 1 );
+						array_pop( $stacks[ $char ] );
 					}
 				}
 			}
 
 			if ( $nodes[ $i ]['o'] && $nodes[ $i ]['n'] > 0 ) {
-				$stack[] = $i;
+				$stacks[ $nodes[ $i ]['c'] ][] = $i;
 			}
 		}
 
@@ -1829,7 +1977,8 @@ class Mdp_Markdown {
 		if ( preg_match( '/^(?:javascript|vbscript|file):/', $probe ) ) {
 			return '#';
 		}
-		if ( 0 === strpos( $probe, 'data:' ) && ! preg_match( '#^data:image/(?:png|jpe?g|gif|webp|svg\+xml);#', $probe ) ) {
+		// SVG 可以携带脚本和内嵌资源；只允许会被浏览器当位图解码的栅格格式。
+		if ( 0 === strpos( $probe, 'data:' ) && ! preg_match( '#^data:image/(?:png|jpe?g|gif|webp);#', $probe ) ) {
 			return '#';
 		}
 		return $url;

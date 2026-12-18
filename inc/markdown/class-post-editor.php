@@ -253,7 +253,7 @@ class Mdp_Post_Editor {
 				<button type="button" class="button button-small" data-mdp-action="code" title="行内代码">&lt;/&gt;</button>
 				<span class="mdp-toolbar__sep"></span>
 				<button type="button" class="button button-small" data-mdp-action="link" title="链接"><?php esc_html_e( '链接', 'wp-markdown-publisher' ); ?></button>
-				<button type="button" class="button button-small" data-mdp-action="image" title="图片"><?php esc_html_e( '图片', 'wp-markdown-publisher' ); ?></button>
+				<button type="button" class="button button-small" data-mdp-action="image" title="<?php esc_attr_e( '从媒体库选择图片', 'wp-markdown-publisher' ); ?>"><?php esc_html_e( '图片', 'wp-markdown-publisher' ); ?></button>
 				<button type="button" class="button button-small" data-mdp-action="quote" title="引用"><?php esc_html_e( '引用', 'wp-markdown-publisher' ); ?></button>
 				<span class="mdp-toolbar__sep"></span>
 				<button type="button" class="button button-small" data-mdp-action="ul" title="无序列表"><?php esc_html_e( '列表', 'wp-markdown-publisher' ); ?></button>
@@ -337,12 +337,13 @@ class Mdp_Post_Editor {
 		$post_type   = isset( $data['post_type'] ) ? (string) $data['post_type'] : 'post';
 		$is_revision = ( 'revision' === $post_type );
 		$post_id     = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
+		$parent_id   = 0;
 
 		if ( $is_revision ) {
-			$parent = isset( $postarr['post_parent'] ) ? (int) $postarr['post_parent'] : 0;
+			$parent_id = isset( $postarr['post_parent'] ) ? (int) $postarr['post_parent'] : 0;
 			$post_id = 0;
-			if ( $parent ) {
-				$post_type = (string) get_post_type( $parent );
+			if ( $parent_id ) {
+				$post_type = (string) get_post_type( $parent_id );
 			}
 		}
 
@@ -363,6 +364,7 @@ class Mdp_Post_Editor {
 
 		$raw     = $this->plugin->sanitize_source( wp_unslash( $_POST['mdp_markdown'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$enabled = ! empty( $_POST['mdp_enabled'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$trusted = $this->source_is_trusted( $is_revision ? $parent_id : $post_id, $postarr );
 
 		if ( ! $enabled ) {
 			// 用户关闭了 Markdown 模式：不触碰正文。
@@ -388,9 +390,9 @@ class Mdp_Post_Editor {
 		$info   = $this->extract_title( $raw, isset( $data['post_title'] ) ? (string) $data['post_title'] : '' );
 		$source = $info['source'];
 		if ( '' !== $info['title'] ) {
-			$data['post_title'] = $info['title'];
+			$data['post_title'] = wp_slash( $info['title'] );
 		}
-		$result = $this->plugin->render( $source );
+		$result = $this->plugin->render( $source, array(), $trusted );
 		$this->pending = array(
 			'raw'     => $raw,
 			'source'  => $source,
@@ -398,12 +400,12 @@ class Mdp_Post_Editor {
 			'enabled' => true,
 		);
 
-		$data['post_content'] = $this->sanitize_for_save( $result['html'] );
+		$data['post_content'] = wp_slash( $this->sanitize_for_save( $result['html'], $trusted ) );
 
 		if ( ! empty( $this->plugin->option( 'auto_excerpt' ) ) && '' === trim( (string) $data['post_excerpt'] ) ) {
 			$excerpt = $this->excerpt_from_html( $result['html'] );
 			if ( '' !== $excerpt ) {
-				$data['post_excerpt'] = $excerpt;
+				$data['post_excerpt'] = wp_slash( $excerpt );
 			}
 		}
 
@@ -455,7 +457,7 @@ class Mdp_Post_Editor {
 
 		$info   = $this->extract_title( $raw, $post->post_title );
 		$source = $info['source'];
-		$result = $this->plugin->render( $source );
+		$result = $this->plugin->render( $source, array(), $this->source_is_trusted( $post_id ) );
 		update_post_meta( $post_id, MDP_META_ENABLED, '1' );
 		$this->store_result( $post_id, $source, $result );
 	}
@@ -469,8 +471,10 @@ class Mdp_Post_Editor {
 	 * @return void
 	 */
 	protected function store_result( $post_id, $source, $result ) {
-		update_post_meta( $post_id, MDP_META_SOURCE, $source );
-		update_post_meta( $post_id, MDP_META_TOC, isset( $result['toc_html'] ) ? $result['toc_html'] : '' );
+		// update_post_meta() 会对传入值执行 wp_unslash()，这里必须按 WordPress
+		// 的 slashing 契约处理，否则代码块里的 \d、LaTeX 等会被静默吞掉。
+		update_post_meta( $post_id, MDP_META_SOURCE, wp_slash( $source ) );
+		update_post_meta( $post_id, MDP_META_TOC, wp_slash( isset( $result['toc_html'] ) ? $result['toc_html'] : '' ) );
 		update_post_meta( $post_id, MDP_META_RENDERED, time() );
 		update_post_meta( $post_id, MDP_META_PARSER, Mdp_Markdown::VERSION );
 	}
@@ -485,19 +489,22 @@ class Mdp_Post_Editor {
 	 */
 	public function render_post( $post_id, $source, $args = array() ) {
 		$args   = array_merge( array( 'update_content' => true ), $args );
-		$result = $this->plugin->render( $source );
+		$post    = get_post( $post_id );
+		$trusted = $post ? $this->author_can_use_unfiltered_html( (int) $post->post_author ) : false;
+		$result  = $this->plugin->render( $source, array(), $trusted );
 
 		if ( ! empty( $args['update_content'] ) ) {
-			$content = $this->sanitize_for_save( $result['html'] );
-			$post    = get_post( $post_id );
+			$content = $this->sanitize_for_save( $result['html'], $trusted );
 
 			if ( $post ) {
 				remove_filter( 'wp_insert_post_data', array( $this, 'filter_post_data' ), 10 );
 				wp_update_post(
-					array(
+					wp_slash( array(
 						'ID'           => $post_id,
 						'post_content' => $content,
-					)
+						// 草稿 / 待审核文章更新时保留导入的日期，避免被核心重置为当前时间。
+						'edit_date'    => true,
+					) )
 				);
 				add_filter( 'wp_insert_post_data', array( $this, 'filter_post_data' ), 10, 2 );
 
@@ -506,10 +513,11 @@ class Mdp_Post_Editor {
 					if ( '' !== $excerpt ) {
 						remove_filter( 'wp_insert_post_data', array( $this, 'filter_post_data' ), 10 );
 						wp_update_post(
-							array(
+							wp_slash( array(
 								'ID'           => $post_id,
 								'post_excerpt' => $excerpt,
-							)
+								'edit_date'    => true,
+							) )
 						);
 						add_filter( 'wp_insert_post_data', array( $this, 'filter_post_data' ), 10, 2 );
 					}
@@ -568,13 +576,52 @@ class Mdp_Post_Editor {
 	}
 
 	/**
-	 * 按当前用户权限过滤/标记 HTML。
+	 * 文章作者本身是否拥有未过滤 HTML 权限。
 	 *
-	 * @param string $html HTML。
+	 * @param int $author_id 作者 ID。
+	 * @return bool
+	 */
+	protected function author_can_use_unfiltered_html( $author_id ) {
+		$author_id = (int) $author_id;
+		return $author_id > 0 && user_can( $author_id, 'unfiltered_html' );
+	}
+
+	/**
+	 * 判断原始 Markdown 的来源作者是否受信任。
+	 *
+	 * 必须按原文作者（保存前已存在的文章作者）判断，而不能按当前正在
+	 * 审阅 / 重存的管理员判断，否则低权限作者的原文会被“提升”为可信 HTML。
+	 *
+	 * @param int   $post_id 已有文章 ID（新建时为 0）。
+	 * @param array $postarr 当前提交的文章数据。
+	 * @return bool
+	 */
+	protected function source_is_trusted( $post_id = 0, $postarr = array() ) {
+		$post_id   = (int) $post_id;
+		$author_id = 0;
+
+		if ( $post_id > 0 ) {
+			$author_id = (int) get_post_field( 'post_author', $post_id );
+		} elseif ( ! empty( $postarr['post_author'] ) ) {
+			$author_id = (int) $postarr['post_author'];
+		}
+
+		if ( $author_id <= 0 ) {
+			$author_id = get_current_user_id();
+		}
+
+		return $this->author_can_use_unfiltered_html( $author_id );
+	}
+
+	/**
+	 * 按原文来源是否可信过滤 HTML。
+	 *
+	 * @param string $html    HTML。
+	 * @param bool   $trusted 来源作者是否允许未过滤 HTML。
 	 * @return string
 	 */
-	protected function sanitize_for_save( $html ) {
-		if ( current_user_can( 'unfiltered_html' ) && empty( $this->plugin->option( 'kses_output' ) ) ) {
+	protected function sanitize_for_save( $html, $trusted = false ) {
+		if ( $trusted && empty( $this->plugin->option( 'kses_output' ) ) ) {
 			return $html;
 		}
 		$this->suppress_kses = true;
@@ -662,9 +709,14 @@ class Mdp_Post_Editor {
 				'orderby'        => 'ID',
 				'order'          => 'ASC',
 				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					'relation' => 'AND',
 					array(
 						'key'     => MDP_META_SOURCE,
 						'compare' => 'EXISTS',
+					),
+					array(
+						'key'   => MDP_META_ENABLED,
+						'value' => '1',
 					),
 				),
 			)
@@ -672,6 +724,11 @@ class Mdp_Post_Editor {
 
 		$processed = 0;
 		foreach ( $query->posts as $post_id ) {
+			// 二次确认，避免历史数据 / 查询差异把已关闭 Markdown 的
+			// 文章用过期原文覆盖后来在经典或区块编辑器修改的正文。
+			if ( ! $this->plugin->is_markdown_post( $post_id ) ) {
+				continue;
+			}
 			$source = $this->plugin->get_source( $post_id );
 			if ( '' === trim( $source ) ) {
 				continue;

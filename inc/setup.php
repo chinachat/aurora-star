@@ -167,7 +167,7 @@ function aurora_star_ensure_heading_ids( $content ) {
 	$count  = 0;
 
 	return preg_replace_callback(
-		'/<h([2-4])([^>]*)>(.*?)<\/h\1>/is',
+		'/<h([2-6])([^>]*)>(.*?)<\/h\1>/is',
 		function ( $matches ) use ( $prefix, &$count ) {
 			$tag  = $matches[1];
 			$attr = $matches[2];
@@ -216,11 +216,11 @@ function aurora_star_lightbox_images( $content ) {
 
 			// 提取 src 与 srcset 中的高清版本。
 			$src = '';
-			if ( preg_match( '/src\s*=\s*["\']([^"\']+)["\']/i', $attrs, $m ) ) {
+			if ( preg_match( '/(?:^|\s)src\s*=\s*["\']([^"\']+)["\']/i', $attrs, $m ) ) {
 				$src = $m[1];
 			}
 			$full = $src;
-			if ( preg_match( '/srcset\s*=\s*["\']([^"\']+)["\']/i', $attrs, $m ) ) {
+			if ( preg_match( '/(?:^|\s)srcset\s*=\s*["\']([^"\']+)["\']/i', $attrs, $m ) ) {
 				$parts = preg_split( '/\s*,\s*/', $m[1] );
 				$largest = $src;
 				$maxW = 0;

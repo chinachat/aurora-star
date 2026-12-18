@@ -70,6 +70,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<span class="site-footer__sep" aria-hidden="true">·</span>
 					<?php echo $aurora_geo_credit; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- 内部已转义。 ?>
 				<?php endif; ?>
+				<?php
+				$aurora_admin_gate_url = aurora_star_admin_gate_footer_url();
+				if ( '' !== $aurora_admin_gate_url ) :
+					?>
+					<span class="site-footer__sep" aria-hidden="true">·</span>
+					<a class="site-footer__admin-entry" href="<?php echo esc_url( $aurora_admin_gate_url ); ?>" rel="nofollow"><?php esc_html_e( '后台入口', 'aurora-star' ); ?></a>
+				<?php endif; ?>
 			</p>
 		</div>
 	</div>

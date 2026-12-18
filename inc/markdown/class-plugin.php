@@ -119,7 +119,9 @@ class Mdp_Plugin {
 				array(
 					'type'              => 'string',
 					'single'            => true,
-					'show_in_rest'      => true,
+					// 内部原文不是任人填写的 HTML 容器；关闭 REST 写入，避免
+					// 低权限用户绕过保存时的 KSES 后再从读取路径原样输出。
+					'show_in_rest'      => false,
 					'auth_callback'     => $auth,
 					'sanitize_callback' => array( $this, 'sanitize_source' ),
 				)
@@ -129,10 +131,11 @@ class Mdp_Plugin {
 				$post_type,
 				MDP_META_TOC,
 				array(
-					'type'          => 'string',
-					'single'        => true,
-					'show_in_rest'  => true,
-					'auth_callback' => $auth,
+					'type'              => 'string',
+					'single'            => true,
+					'show_in_rest'      => false,
+					'auth_callback'     => '__return_false',
+					'sanitize_callback' => 'wp_kses_post',
 				)
 			);
 
@@ -142,7 +145,7 @@ class Mdp_Plugin {
 				array(
 					'type'          => 'string',
 					'single'        => true,
-					'show_in_rest'  => true,
+					'show_in_rest'  => false,
 					'auth_callback' => $auth,
 				)
 			);
@@ -302,18 +305,45 @@ class Mdp_Plugin {
 	/**
 	 * 渲染 Markdown。
 	 *
+	 * 默认把结果视为不可信内容并做 KSES；只有明确知道内容来自受信任来源时，
+	 * 调用方才可以传 `$trusted = true`。`kses_output` 仍可作为全局强制过滤开关。
+	 *
 	 * @param string $markdown 原文。
 	 * @param array  $args     覆盖参数。
+	 * @param bool   $trusted  来源是否允许未过滤 HTML（默认否）。
 	 * @return array
 	 */
-	public function render( $markdown, $args = array() ) {
-		$result = $this->parser( $args )->parse( $markdown );
+	public function render( $markdown, $args = array(), $trusted = false ) {
+		try {
+			$result = $this->parser( $args )->parse( $markdown );
+		} catch ( LengthException $e ) {
+			return array(
+				'html'     => '<p>' . esc_html( $e->getMessage() ) . '</p>',
+				'toc'      => array(),
+				'toc_html' => '',
+				'headings' => 0,
+				'words'    => 0,
+				'parser'   => Mdp_Markdown::VERSION,
+				'error'    => $e->getMessage(),
+			);
+		}
 
-		if ( ! empty( $this->options()['kses_output'] ) ) {
+		if ( ! $trusted || ! empty( $this->options()['kses_output'] ) ) {
 			$result['html'] = $this->kses( $result['html'] );
 		}
 
 		return apply_filters( 'mdp_render_result', $result, $markdown, $args );
+	}
+
+	/**
+	 * 在进入解析器前校验输入上限（返回空串表示通过）。
+	 *
+	 * @param string $markdown 原文。
+	 * @param array  $args     解析参数覆盖。
+	 * @return string
+	 */
+	public function validate_markdown( $markdown, $args = array() ) {
+		return $this->parser( $args )->validateInput( $markdown );
 	}
 
 	/**

@@ -24,6 +24,8 @@ if ( aurora_star_home_is_cms() ) {
 		<header class="page-header">
 			<h1 class="page-title"><?php single_post_title(); ?></h1>
 		</header>
+	<?php elseif ( is_front_page() ) : ?>
+		<h1 class="screen-reader-text"><?php echo esc_html( get_bloginfo( 'name', 'display' ) ); ?></h1>
 	<?php endif; ?>
 
 	<?php if ( have_posts() ) : ?>

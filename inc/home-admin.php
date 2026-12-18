@@ -169,8 +169,19 @@ function aurora_star_home_admin_page() {
 					<td>
 						<label>
 							<input type="checkbox" name="aurora_star_home[featured]" value="1" <?php checked( ! empty( $settings['featured'] ) ); ?> />
-							<?php esc_html_e( '把首页第一篇文章放大展示（仅第一页）', 'aurora-star' ); ?>
+							<?php esc_html_e( '在首页主栏顶部展示精选头条（仅第一页）', 'aurora-star' ); ?>
 						</label>
+						<p>
+							<label for="ash-featured-source"><?php esc_html_e( '精选来源', 'aurora-star' ); ?></label>
+							<select id="ash-featured-source" name="aurora_star_home[featured_source]">
+								<option value="latest" <?php selected( isset( $settings['featured_source'] ) ? $settings['featured_source'] : 'latest', 'latest' ); ?>><?php esc_html_e( '首页第一篇文章（按发布时间）', 'aurora-star' ); ?></option>
+								<option value="sticky" <?php selected( isset( $settings['featured_source'] ) ? $settings['featured_source'] : 'latest', 'sticky' ); ?>><?php esc_html_e( '置顶文章优先', 'aurora-star' ); ?></option>
+							</select>
+						</p>
+						<p class="description">
+							<?php esc_html_e( '选择“置顶文章优先”时，展示最近发布的已发布置顶文章；没有置顶时自动回退为首页第一篇文章。', 'aurora-star' ); ?>
+							<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=post&show_sticky=1' ) ); ?>"><?php esc_html_e( '管理置顶文章', 'aurora-star' ); ?></a>
+						</p>
 					</td>
 				</tr>
 
@@ -208,6 +219,7 @@ function aurora_star_home_admin_page() {
 					if ( ! isset( $schema[ $aurora_type ] ) ) {
 						continue;
 					}
+					$aurora_label = $schema[ $aurora_type ]['label'];
 					?>
 					<li class="ash-admin-module" data-type="<?php echo esc_attr( $aurora_type ); ?>">
 						<div class="ash-admin-module__head">
@@ -217,12 +229,12 @@ function aurora_star_home_admin_page() {
 							</span>
 							<strong class="ash-admin-module__name"><?php echo esc_html( $schema[ $aurora_type ]['label'] ); ?></strong>
 							<label class="ash-admin-module__enable">
-								<input type="checkbox" name="aurora_star_home[modules][<?php echo (int) $aurora_index; ?>][enabled]" value="1" <?php checked( ! empty( $aurora_module['enabled'] ) ); ?> />
+								<input type="checkbox" name="aurora_star_home[modules][<?php echo (int) $aurora_index; ?>][enabled]" value="1" aria-label="<?php echo esc_attr( sprintf( __( '启用 %s', 'aurora-star' ), $aurora_label ) ); ?>" <?php checked( ! empty( $aurora_module['enabled'] ) ); ?> />
 								<?php esc_html_e( '启用', 'aurora-star' ); ?>
 							</label>
 							<span class="ash-admin-module__actions">
-								<button type="button" class="button-link ash-admin-move" data-dir="up" aria-label="<?php esc_attr_e( '上移', 'aurora-star' ); ?>">↑</button>
-								<button type="button" class="button-link ash-admin-move" data-dir="down" aria-label="<?php esc_attr_e( '下移', 'aurora-star' ); ?>">↓</button>
+								<button type="button" class="button-link ash-admin-move" data-dir="up" aria-label="<?php echo esc_attr( sprintf( __( '上移 %s', 'aurora-star' ), $aurora_label ) ); ?>">↑</button>
+								<button type="button" class="button-link ash-admin-move" data-dir="down" aria-label="<?php echo esc_attr( sprintf( __( '下移 %s', 'aurora-star' ), $aurora_label ) ); ?>">↓</button>
 							</span>
 						</div>
 

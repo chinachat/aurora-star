@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-unit:
+    name: PHP ${{ matrix.php }} lint + unit
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: mbstring, pdo_sqlite, sqlite3, zip
+
+      - name: PHP syntax check
+        run: |
+          find . -path './assets/vendor' -prune -o -path './.git' -prune -o -name '*.php' -print0 \
+            | xargs -0 -n1 php -l
+
+      - name: Pure PHP regression tests
+        run: php -d memory_limit=256M tests/run-unit.php
+
+      - name: Markdown editor media/focus behavior
+        run: node tests/js/editor-media.test.cjs
+
+  integration:
+    name: WordPress integration
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: mysqli, mbstring, pdo_sqlite, sqlite3, zip, curl, dom, xml, xmlwriter
+
+      - name: Install WP-CLI
+        run: |
+          curl -fsSL -o /tmp/wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          sudo mv /tmp/wp-cli.phar /usr/local/bin/wp
+          sudo chmod +x /usr/local/bin/wp
+          wp --info
+
+      - name: Install WordPress and activate theme
+        run: |
+          WP_DIR="$RUNNER_TEMP/wordpress"
+          wp --path="$WP_DIR" core download
+          wp --path="$WP_DIR" config create --dbname=wordpress --dbuser=wordpress --dbpass=wordpress --dbhost=127.0.0.1 --skip-check
+          wp --path="$WP_DIR" core install --url=http://localhost --title="Aurora Star CI" --admin_user=admin --admin_password=ci-only-password --admin_email=ci@example.test --skip-email
+          ln -s "$GITHUB_WORKSPACE" "$WP_DIR/wp-content/themes/aurora-star"
+          wp --path="$WP_DIR" theme activate aurora-star
+          wp --path="$WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/integration/run.php"

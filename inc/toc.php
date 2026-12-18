@@ -106,7 +106,7 @@ function aurora_star_toc_render( $tree ) {
 		$has_children = ! empty( $node['children'] );
 		$html .= '<li class="aurora-star-toc-item' . ( $has_children ? ' has-children' : '' ) . '" data-depth="' . $node['depth'] . '">';
 		if ( $has_children ) {
-			$html .= '<button type="button" class="aurora-star-toc-caret" aria-label="' . esc_attr__( '展开/折叠', 'aurora-star' ) . '"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>';
+			$html .= '<button type="button" class="aurora-star-toc-caret" aria-expanded="true" aria-label="' . esc_attr__( '折叠或展开子目录', 'aurora-star' ) . '"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>';
 		}
 		$html .= '<a class="aurora-star-toc-link" href="#' . esc_attr( $node['id'] ) . '">' . esc_html( $node['text'] ) . '</a>';
 		if ( $has_children ) {
@@ -128,6 +128,12 @@ function aurora_star_toc_render( $tree ) {
 function aurora_star_toc( $post_id = 0 ) {
 	if ( ! $post_id ) {
 		$post_id = get_the_ID();
+	}
+
+	// 目录来自原始 post_content，必须在读取前先过密码门；仅靠 JS 在浏览器
+	// 删除目录不能阻止服务器响应泄露受保护标题。
+	if ( post_password_required( $post_id ) ) {
+		return '';
 	}
 
 	$content = get_post_field( 'post_content', $post_id );
@@ -152,12 +158,12 @@ function aurora_star_toc( $post_id = 0 ) {
 		return '';
 	}
 
-	$html  = '<aside class="aurora-star-toc" data-toc>';
+	$html  = '<aside id="aurora-star-toc-panel" class="aurora-star-toc" data-toc>';
 	$html .= '<div class="aurora-star-toc-head">';
 	$html .= '<span class="aurora-star-toc-title"><i class="fa-solid fa-list" aria-hidden="true"></i> ' . __( '文章目录', 'aurora-star' ) . '</span>';
-	$html .= '<button type="button" class="aurora-star-toc-toggle" aria-expanded="false"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>';
+	$html .= '<button type="button" class="aurora-star-toc-toggle" aria-controls="aurora-star-toc-body" aria-expanded="true" aria-label="' . esc_attr__( '折叠文章目录', 'aurora-star' ) . '"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>';
 	$html .= '</div>';
-	$html .= '<nav class="aurora-star-toc-body" aria-label="' . esc_attr__( '文章目录', 'aurora-star' ) . '">';
+	$html .= '<nav id="aurora-star-toc-body" class="aurora-star-toc-body" aria-label="' . esc_attr__( '文章目录', 'aurora-star' ) . '">';
 	$html .= '<div class="aurora-star-toc-progress" aria-hidden="true"><span class="aurora-star-toc-progress-bar"></span></div>';
 	$html .= aurora_star_toc_render( $tree );
 	$html .= '</nav></aside>';

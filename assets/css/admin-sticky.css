@@ -1,0 +1,52 @@
+/*! Aurora Star: 后台文章列表置顶列 */
+
+.column-aurora_star_sticky {
+	width: 86px;
+}
+
+.aurora-sticky-form {
+	margin: 0;
+	padding: 0;
+}
+
+.aurora-sticky-toggle,
+.aurora-sticky-readonly {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	color: #50575e;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.aurora-sticky-toggle {
+	padding: 2px 5px;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.aurora-sticky-toggle:hover,
+.aurora-sticky-toggle:focus-visible {
+	color: #2271b1;
+	background: #f0f0f1;
+}
+
+.aurora-sticky-toggle .dashicons,
+.aurora-sticky-readonly .dashicons {
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+}
+
+.aurora-sticky-toggle.is-sticky,
+.aurora-sticky-readonly.is-sticky {
+	color: #996800;
+	font-weight: 600;
+}
+
+.aurora-sticky-toggle.is-sticky .dashicons,
+.aurora-sticky-readonly.is-sticky .dashicons {
+	color: #dba617;
+}

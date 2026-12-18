@@ -459,13 +459,58 @@ function aurora_star_escape_pre_content( $content ) {
 		return $content;
 	}
 
-	return preg_replace_callback(
-		'#<(pre|code)\b[^>]*>.*?</\1>#is',
-		function ( $matches ) {
-			return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $matches[0] );
-		},
-		$content
-	);
+	$pattern = '~</?(?:pre|code)\b(?:"[^"]*"|\'[^\']*\'|[^\'">])*>~i';
+	if ( ! preg_match_all( $pattern, $content, $matches, PREG_OFFSET_CAPTURE ) ) {
+		return $content;
+	}
+
+	// 用栈寻找最外层完整代码元素，正确处理 <pre><code>…</code></pre>
+	// 以及 <code><code>…</code>…</code>，不能只匹配到第一个闭合标签。
+	$ranges    = array();
+	$stack     = array();
+	$range_start = null;
+	foreach ( $matches[0] as $hit ) {
+		$token    = $hit[0];
+		$offset   = (int) $hit[1];
+		$is_close = (bool) preg_match( '~^</~', $token );
+		if ( ! preg_match( '~^</?(pre|code)\b~i', $token, $tag_match ) ) {
+			continue;
+		}
+		$tag = strtolower( $tag_match[1] );
+		if ( ! $is_close ) {
+			if ( empty( $stack ) ) {
+				$range_start = $offset;
+			}
+			$stack[] = $tag;
+			continue;
+		}
+
+		if ( ! empty( $stack ) && end( $stack ) === $tag ) {
+			array_pop( $stack );
+			if ( empty( $stack ) && null !== $range_start ) {
+				$ranges[]    = array( $range_start, $offset + strlen( $token ) );
+				$range_start = null;
+			}
+		}
+	}
+	if ( ! empty( $stack ) && null !== $range_start ) {
+		// 未闭合的代码元素也必须保护到文本末尾，避免半截标签漏过。
+		$ranges[] = array( $range_start, strlen( $content ) );
+	}
+
+	if ( empty( $ranges ) ) {
+		return $content;
+	}
+
+	$out    = '';
+	$cursor = 0;
+	foreach ( $ranges as $range ) {
+		$out   .= substr( $content, $cursor, $range[0] - $cursor );
+		$out   .= str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), substr( $content, $range[0], $range[1] - $range[0] ) );
+		$cursor = $range[1];
+	}
+	$out .= substr( $content, $cursor );
+	return $out;
 }
 
 /**
@@ -559,7 +604,9 @@ function aurora_star_sc_icon( $atts ) {
 	$size  = in_array( $size, $sizes, true ) ? ' fa-' . $size : '';
 
 	$color_value = aurora_star_clean_attr( $atts['color'] );
-	$color       = $color_value ? ' style="color:' . esc_attr( $color_value ) . '"' : '';
+	$color       = ( $color_value && preg_match( '/^(?:#[0-9a-f]{3,8}|[a-z]{3,20})$/iD', $color_value ) )
+		? ' style="color:' . esc_attr( $color_value ) . '"'
+		: '';
 
 	return '<i class="' . esc_attr( aurora_star_clean_attr( $atts['name'] ) ) . $size . '" aria-hidden="true"' . $color . '></i>';
 }

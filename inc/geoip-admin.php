@@ -178,7 +178,8 @@ function aurora_star_geoip_install_from_path( $source ) {
 		@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 	}
 
-	$working = $upload_dir . '/.incoming.mmdb';
+	// 每次上传统一使用随机临时文件，避免并发上传互相覆盖 / 删除。
+	$working = $upload_dir . '/.incoming-' . wp_generate_password( 12, false ) . '.mmdb';
 	$result  = aurora_star_geoip_unpack( $source, $working );
 
 	if ( '' !== $result ) {
@@ -224,6 +225,24 @@ function aurora_star_geoip_install_from_path( $source ) {
 	delete_option( 'aurora_star_geoip_type' );
 
 	return '';
+}
+
+/**
+ * 解包后的最大允许字节数。
+ *
+ * @return int
+ */
+function aurora_star_geoip_max_unpacked_bytes() {
+	return max( 1, (int) apply_filters( 'aurora_star_geoip_max_unpacked_bytes', 512 * 1024 * 1024 ) );
+}
+
+/**
+ * 归档允许的最大条目数。
+ *
+ * @return int
+ */
+function aurora_star_geoip_max_archive_entries() {
+	return max( 1, (int) apply_filters( 'aurora_star_geoip_max_archive_entries', 2000 ) );
 }
 
 /**
@@ -284,6 +303,10 @@ function aurora_star_geoip_extract_targz( $source, $dest ) {
 	}
 
 	$found = false;
+	$max_bytes = aurora_star_geoip_max_unpacked_bytes();
+	$max_entries = aurora_star_geoip_max_archive_entries();
+	$total = 0;
+	$entries = 0;
 
 	while ( ! gzeof( $gz ) ) {
 		$header = gzread( $gz, 512 );
@@ -295,6 +318,27 @@ function aurora_star_geoip_extract_targz( $source, $dest ) {
 		if ( '' === trim( $header, "\0" ) ) {
 			continue;
 		}
+		$entries++;
+		if ( $entries > $max_entries ) {
+			gzclose( $gz );
+			return false;
+		}
+
+		// 标准 tar 头校验和：前 148 字节 + 8 个空格 + 后 356 字节的字节和。
+		// 校验失败说明不是有效 tar 或头已损坏，直接失败避免继续误读。
+		$stored_checksum = trim( substr( $header, 148, 8 ), "\0 " );
+		if ( ! preg_match( '/^[0-7]+$/', $stored_checksum ) ) {
+			gzclose( $gz );
+			return false;
+		}
+		$sum = 0;
+		for ( $b = 0; $b < 512; $b++ ) {
+			$sum += ( $b >= 148 && $b < 156 ) ? 32 : ord( $header[ $b ] );
+		}
+		if ( octdec( $stored_checksum ) !== $sum ) {
+			gzclose( $gz );
+			return false;
+		}
 
 		$name = rtrim( substr( $header, 0, 100 ), "\0" );
 
@@ -302,7 +346,8 @@ function aurora_star_geoip_extract_targz( $source, $dest ) {
 		// 超大文件还会用 base-256 编码，直接 octdec() 会在 PHP 8.1+ 触发 deprecation。
 		$raw_size = (string) substr( $header, 124, 12 );
 		if ( isset( $raw_size[0] ) && ord( $raw_size[0] ) > 127 ) {
-			$size = 0; // base-256：本场景用不到，按跳过处理。
+			gzclose( $gz );
+			return false; // base-256 超过 8GB，本场景不需要，拒绝而不是误跳过。
 		} elseif ( preg_match( '/[0-7]+/', $raw_size, $size_match ) ) {
 			$size = (int) octdec( $size_match[0] );
 		} else {
@@ -313,6 +358,11 @@ function aurora_star_geoip_extract_targz( $source, $dest ) {
 
 		$is_file = ( '' === $type || '0' === $type );
 		$pad     = ( 512 - ( $size % 512 ) ) % 512;
+		if ( $size > $max_bytes || $total > $max_bytes - $size - $pad ) {
+			gzclose( $gz );
+			return false;
+		}
+		$total += $size + $pad;
 
 		if ( $is_file && '.mmdb' === strtolower( substr( $name, -5 ) ) ) {
 			$out = @fopen( $dest, 'wb' );
@@ -377,16 +427,31 @@ function aurora_star_geoip_extract_gz( $source, $dest ) {
 		return false;
 	}
 
+	$max_bytes = aurora_star_geoip_max_unpacked_bytes();
+	$total     = 0;
+	$ok        = true;
 	while ( ! gzeof( $gz ) ) {
 		$chunk = gzread( $gz, 262144 );
+		if ( false === $chunk ) {
+			$ok = false;
+			break;
+		}
 		if ( '' === $chunk ) {
 			break;
 		}
-		fwrite( $out, $chunk );
+		$total += strlen( $chunk );
+		if ( $total > $max_bytes || false === fwrite( $out, $chunk ) ) {
+			$ok = false;
+			break;
+		}
 	}
 
 	fclose( $out );
 	gzclose( $gz );
+	if ( ! $ok ) {
+		@unlink( $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		return false;
+	}
 
 	return true;
 }
@@ -409,6 +474,15 @@ function aurora_star_geoip_extract_zip( $source, $dest ) {
 	}
 
 	$found = false;
+	$max_bytes = aurora_star_geoip_max_unpacked_bytes();
+	$max_entries = aurora_star_geoip_max_archive_entries();
+	$total = 0;
+	$ok = true;
+
+	if ( $zip->numFiles > $max_entries ) {
+		$zip->close();
+		return false;
+	}
 
 	for ( $i = 0; $i < $zip->numFiles; $i++ ) {
 		$name = (string) $zip->getNameIndex( $i );
@@ -424,15 +498,27 @@ function aurora_star_geoip_extract_zip( $source, $dest ) {
 		$out = @fopen( $dest, 'wb' );
 		if ( $out ) {
 			while ( ! feof( $stream ) ) {
-				fwrite( $out, fread( $stream, 262144 ) );
+				$chunk = fread( $stream, 262144 );
+				if ( false === $chunk || '' === $chunk ) {
+					break;
+				}
+				$total += strlen( $chunk );
+				if ( $total > $max_bytes || false === fwrite( $out, $chunk ) ) {
+					$ok = false;
+					break;
+				}
 			}
 			fclose( $out );
-			$found = true;
+			if ( $ok ) {
+				$found = true;
+			} else {
+				@unlink( $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			}
 		}
 
 		fclose( $stream );
 
-		if ( $found ) {
+		if ( $found || ! $ok ) {
 			break;
 		}
 	}
@@ -453,7 +539,13 @@ function aurora_star_geoip_delete_uploaded() {
 		return;
 	}
 
-	foreach ( array( 'ip-database.mmdb', 'GeoLite2-City.mmdb', 'GeoLite2-Country.mmdb', 'GeoLite2.mmdb', '.incoming.mmdb' ) as $name ) {
+	$names = array( 'ip-database.mmdb', 'GeoLite2-City.mmdb', 'GeoLite2-Country.mmdb', 'GeoLite2.mmdb', '.incoming.mmdb' );
+	foreach ( (array) glob( $upload_dir . '/.incoming-*.mmdb' ) as $incoming ) {
+		if ( $incoming ) {
+			$names[] = basename( $incoming );
+		}
+	}
+	foreach ( array_unique( $names ) as $name ) {
 		$file = $upload_dir . '/' . $name;
 		if ( file_exists( $file ) ) {
 			@unlink( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged

@@ -130,7 +130,7 @@ class Mdp_Rest {
 	 * 预览。
 	 *
 	 * @param WP_REST_Request $request 请求。
-	 * @return WP_REST_Response
+	 * @return WP_REST_Response|WP_Error
 	 */
 	public function preview( $request ) {
 		$markdown = (string) $request->get_param( 'markdown' );
@@ -143,6 +143,11 @@ class Mdp_Rest {
 			if ( array_key_exists( $key, $options ) ) {
 				$args[ $key ] = $options[ $key ];
 			}
+		}
+
+		$error = $this->plugin->validate_markdown( $markdown, $args );
+		if ( '' !== $error ) {
+			return new WP_Error( 'mdp_markdown_too_large', $error, array( 'status' => 413 ) );
 		}
 
 		$result = $this->plugin->render( $markdown, $args );

@@ -85,7 +85,8 @@ class Mdp_Shortcodes {
 		}
 
 		$args = array();
-		if ( '0' === (string) $atts['toc'] ) {
+		$toc_flag = strtolower( trim( (string) $atts['toc'] ) );
+		if ( in_array( $toc_flag, array( '', '0', 'false', 'no', 'off' ), true ) ) {
 			$args['toc_min'] = 99;
 			$args['toc_max'] = 99;
 		}
@@ -128,7 +129,10 @@ class Mdp_Shortcodes {
 
 		$html = (string) get_post_meta( $post_id, MDP_META_TOC, true );
 
-		if ( '' === $html ) {
+		// 缓存 meta 只包含默认参数生成的目录。指定了自定义参数时按当前
+		// post_content 重新提取，避免 min / max / title 被静默忽略。
+		$has_custom = '' !== (string) $atts['min'] || '' !== (string) $atts['max'] || '' !== (string) $atts['title'];
+		if ( '' === $html || $has_custom ) {
 			$html = $this->toc_from_html( (string) get_post_field( 'post_content', $post_id ), $atts );
 		}
 
@@ -136,7 +140,8 @@ class Mdp_Shortcodes {
 			return '';
 		}
 
-		return '<div class="mdp-toc-wrap">' . $html . '</div>';
+		// 历史版本的 _mdp_toc 可能已保存任意内容；输出时始终按目录 HTML 过滤。
+		return '<div class="mdp-toc-wrap">' . wp_kses_post( $html ) . '</div>';
 	}
 
 	/**
@@ -231,17 +236,76 @@ class Mdp_Shortcodes {
 			return $content;
 		}
 
-		$pattern = '/\[(markdown|md)\b([^\]]*)\](.*?)\[\/\1\]/is';
+		// 先保护已有 HTML 代码元素，避免把代码示例里的 [markdown] 当成
+		// 真实短码执行（主题的代码保护过滤器在本过滤器之后才运行）。
+		if ( function_exists( 'aurora_star_escape_pre_content' ) ) {
+			$content = aurora_star_escape_pre_content( $content );
+		}
 
-		$result = preg_replace_callback(
-			$pattern,
-			function ( $m ) {
-				return $this->render_block( shortcode_parse_atts( $m[2] ), $m[3], false );
-			},
-			$content
+		// 手写线性扫描代替 `(.*?)` 非贪婪正则：大量未闭合 [markdown]
+		// 会让回溯从每个起点扫到文本末尾，320 KB 就达到数秒 CPU。
+		// 同时跳过反引号代码段，避免其中的示例被误当成真实短码。
+		$out          = '';
+		$len          = strlen( $content );
+		$i            = 0;
+		$opener       = '/\G\[(markdown|md)\b([^\]]*)\]/i';
+		$close_pos    = array(
+			'markdown' => array(),
+			'md'       => array(),
 		);
+		$close_next   = array(
+			'markdown' => 0,
+			'md'       => 0,
+		);
+		foreach ( array( 'markdown', 'md' ) as $tag ) {
+			$needle = '[/' . $tag . ']';
+			$search = 0;
+			while ( false !== ( $found = stripos( $content, $needle, $search ) ) ) {
+				$close_pos[ $tag ][] = $found;
+				$search              = $found + strlen( $needle );
+			}
+		}
+		while ( $i < $len ) {
+			$ch = $content[ $i ];
+			if ( '`' === $ch ) {
+				$run_len = strspn( $content, '`', $i );
+				$needle  = str_repeat( '`', $run_len );
+				$end     = strpos( $content, $needle, $i + $run_len );
+				if ( false === $end ) {
+					$out .= substr( $content, $i, $run_len );
+					$i   += $run_len;
+					continue;
+				}
+				$take = $end + $run_len - $i;
+				$out .= substr( $content, $i, $take );
+				$i   += $take;
+				continue;
+			}
 
-		return ( null === $result ) ? $content : $result;
+			if ( '[' === $ch && preg_match( $opener, $content, $m, 0, $i ) ) {
+				$open_len = strlen( $m[0] );
+				$tag      = strtolower( $m[1] );
+				$idx      = $close_next[ $tag ];
+				$positions = $close_pos[ $tag ];
+				while ( isset( $positions[ $idx ] ) && $positions[ $idx ] < $i + $open_len ) {
+					$idx++;
+				}
+				$close_next[ $tag ] = $idx;
+				if ( isset( $positions[ $idx ] ) ) {
+					$close_at = $positions[ $idx ];
+					$inner = substr( $content, $i + $open_len, $close_at - $i - $open_len );
+					$out  .= $this->render_block( shortcode_parse_atts( $m[2] ), $inner, false );
+					$i     = $close_at + strlen( '[/' . $tag . ']' );
+					$close_next[ $tag ] = $idx + 1;
+					continue;
+				}
+			}
+
+			$out .= $ch;
+			$i++;
+		}
+
+		return $out;
 	}
 
 	/**

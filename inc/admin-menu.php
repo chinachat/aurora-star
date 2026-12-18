@@ -56,6 +56,8 @@ function aurora_star_admin_settings_page() {
 			<?php esc_html_e( '首页布局（CMS 首页 / 侧栏模块）', 'aurora-star' ); ?>
 		</a>
 
+		<?php aurora_star_render_admin_gate_panel(); ?>
+
 		<?php aurora_star_render_geoip_panel(); ?>
 
 		<h2 style="margin-top: 28px;"><?php esc_html_e( '快捷设置说明', 'aurora-star' ); ?></h2>
