@@ -7,7 +7,7 @@
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPL%20v2-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-2.6.0-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.6.1-6366f1?style=flat-square)
 
 </div>
 
@@ -272,6 +272,14 @@ aurora-star/
 ```
 
 ## 📦 发行说明
+
+**v2.6.1** — 全栏滑块推荐：遮罩优化
+
+- 遮罩从「左侧整块黑渐变」改成：**径向遮罩**（文案周围略暗、右侧保持通透）+ **底部微渐隐**
+  - 原先 `linear-gradient(90deg, rgba(6,8,20,.78) → .48 → .08)` 把左侧一半压得很黑、很闷
+  - 现在 `radial-gradient(120% 135% at 6% 55%, .62 → .36 → 0)` + 底部 `linear-gradient(180deg, .06 → 0 → .26)`
+  - 标题 / 描述加了轻微 text-shadow，亮色图片上也能读
+- 只改 `assets/css/slider.css` 的遮罩与文字阴影，其它不变
 
 **v2.6.0** — 全栏滑块推荐（多链接、可拖拽）+ 自动摘要
 

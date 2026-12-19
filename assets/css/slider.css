@@ -21,7 +21,10 @@
 .ash-slide__media { position: absolute; inset: 0; background-size: cover; background-position: center; }
 .ash-slide__media::after {
 	content: ""; position: absolute; inset: 0;
-	background: linear-gradient(90deg, rgba(6,8,20,.78) 0%, rgba(6,8,20,.48) 46%, rgba(6,8,20,.08) 100%);
+	/* 径向遮罩：只在文案周围压暗，右侧保持通透；再用底部微渐隐收个尾 */
+	background:
+		radial-gradient(120% 135% at 6% 55%, rgba(6,8,20,.62) 0%, rgba(6,8,20,.36) 40%, rgba(6,8,20,0) 70%),
+		linear-gradient(180deg, rgba(6,8,20,.06) 0%, rgba(6,8,20,0) 34%, rgba(6,8,20,.26) 100%);
 }
 .ash-slide__body {
 	position: relative; z-index: 2;
@@ -39,11 +42,12 @@
 .ash-slide__title {
 	margin: 12px 0 0; color: #fff;
 	font-size: 30px; line-height: 1.3; font-weight: 800; letter-spacing: -.4px;
-	text-shadow: 0 2px 14px rgba(0,0,0,.28);
+	text-shadow: 0 2px 18px rgba(0,0,0,.35);
 }
 .ash-slide__desc {
 	margin: 10px 0 0; max-width: 560px;
 	color: rgba(255,255,255,.85); font-size: 14px; line-height: 1.7;
+	text-shadow: 0 1px 10px rgba(0,0,0,.35);
 }
 .ash-slide__cta {
 	display: inline-flex; align-items: center; gap: 8px; width: fit-content;
