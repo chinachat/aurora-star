@@ -116,3 +116,27 @@
 	color: #50575e;
 	font-size: 12.5px;
 }
+
+/* 全栏滑块推荐：幻灯片列表 */
+.ash-admin-slide .ash-admin-module__name {
+	min-width: 72px;
+}
+
+.ash-admin-slide-remove {
+	margin-left: 6px;
+	color: #b32d2e;
+	font-size: 12.5px;
+}
+
+.ash-admin-slide-remove:hover {
+	color: #d63638;
+}
+
+.ash-admin-media {
+	margin-left: 6px;
+	vertical-align: middle;
+}
+
+.ash-admin-slide .ash-field__label {
+	min-width: 96px;
+}

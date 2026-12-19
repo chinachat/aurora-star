@@ -1,0 +1,80 @@
+/*!
+ * Aurora Star —— 全栏滑块推荐（首页顶部 / CMS 顶部）
+ * 只用主题 CSS 变量（--aurora-star-*），明暗模式自动跟随。
+ */
+
+/* ============ 全栏滑块推荐（新增部分） ============ */
+.ash-slider {
+	position: relative;
+	margin: 0 0 24px;
+	border-radius: var(--aurora-star-radius-lg);
+	overflow: hidden;
+	background: var(--aurora-star-surface-2);
+	box-shadow: var(--aurora-star-shadow);
+}
+.ash-slider__viewport { position: relative; height: 320px; }
+
+.ash-slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility .5s; }
+.ash-slide.is-active { opacity: 1; visibility: visible; }
+
+.ash-slide__link { position: relative; display: block; height: 100%; text-decoration: none; color: #fff; }
+.ash-slide__media { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.ash-slide__media::after {
+	content: ""; position: absolute; inset: 0;
+	background: linear-gradient(90deg, rgba(6,8,20,.78) 0%, rgba(6,8,20,.48) 46%, rgba(6,8,20,.08) 100%);
+}
+.ash-slide__body {
+	position: relative; z-index: 2;
+	height: 100%; display: flex; flex-direction: column; justify-content: center;
+	padding: 0 56px; max-width: 720px;
+}
+.ash-slide__eyebrow {
+	display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+	padding: 3px 11px; border-radius: 999px;
+	background: rgba(255,255,255,.2); color: #fff;
+	font-size: 11.5px; font-weight: 700; letter-spacing: .5px;
+	backdrop-filter: blur(6px);
+}
+.ash-slide__eyebrow i { font-size: 10px; }
+.ash-slide__title {
+	margin: 12px 0 0; color: #fff;
+	font-size: 30px; line-height: 1.3; font-weight: 800; letter-spacing: -.4px;
+	text-shadow: 0 2px 14px rgba(0,0,0,.28);
+}
+.ash-slide__desc {
+	margin: 10px 0 0; max-width: 560px;
+	color: rgba(255,255,255,.85); font-size: 14px; line-height: 1.7;
+}
+.ash-slide__cta {
+	display: inline-flex; align-items: center; gap: 8px; width: fit-content;
+	margin-top: 16px; padding: 8px 18px; border-radius: 999px;
+	background: #fff; color: #1f2328;
+	font-size: 13px; font-weight: 700; text-decoration: none;
+	box-shadow: 0 6px 18px rgba(0,0,0,.22);
+	transition: transform .2s ease;
+}
+.ash-slide__link:hover .ash-slide__cta { transform: translateX(2px); }
+.ash-slide__cta i { font-size: 11px; }
+
+.ash-slider__arrow {
+	position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%;
+	background: rgba(12,14,22,.42); color: #fff; font-size: 13px; cursor: pointer;
+	backdrop-filter: blur(6px); transition: background .2s ease;
+}
+.ash-slider__arrow:hover { background: rgba(12,14,22,.68); }
+.ash-slider__arrow--prev { left: 14px; }
+.ash-slider__arrow--next { right: 14px; }
+
+.ash-slider__dots { position: absolute; right: 18px; bottom: 16px; z-index: 3; display: flex; gap: 6px; }
+.ash-slider__dot {
+	width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px;
+	background: rgba(255,255,255,.45); cursor: pointer; transition: all .25s ease;
+}
+.ash-slider__dot.is-active { width: 22px; background: #fff; }
+.ash-slider__count {
+	position: absolute; right: 18px; top: 16px; z-index: 3;
+	font-size: 11.5px; letter-spacing: 1.5px; color: rgba(255,255,255,.72);
+	font-variant-numeric: tabular-nums;
+}

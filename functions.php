@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AURORA_STAR_VERSION', '2.5.0' );
+define( 'AURORA_STAR_VERSION', '2.6.0' );
 define( 'AURORA_STAR_DIR', get_template_directory() );
 define( 'AURORA_STAR_URI', get_template_directory_uri() );
 
@@ -24,6 +24,7 @@ require_once AURORA_STAR_DIR . '/inc/sticky.php';
 require_once AURORA_STAR_DIR . '/inc/admin-gate.php';
 require_once AURORA_STAR_DIR . '/inc/enqueue.php';
 require_once AURORA_STAR_DIR . '/inc/layout.php';
+require_once AURORA_STAR_DIR . '/inc/excerpt.php';
 require_once AURORA_STAR_DIR . '/inc/home.php';
 require_once AURORA_STAR_DIR . '/inc/home-admin.php';
 require_once AURORA_STAR_DIR . '/inc/thumbnail.php';

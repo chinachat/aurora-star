@@ -70,6 +70,8 @@ function aurora_star_home_admin_assets() {
 		return;
 	}
 
+	wp_enqueue_media();
+
 	wp_enqueue_style( 'aurora-star-home-admin', AURORA_STAR_URI . '/assets/css/home-admin.css', array(), AURORA_STAR_VERSION );
 	wp_enqueue_script(
 		'aurora-star-home-admin',
@@ -126,6 +128,89 @@ function aurora_star_home_admin_field( $type, $index, $key, $field, $value ) {
 	<?php
 }
 
+/**
+ * 全栏滑块推荐：每张幻灯片的字段定义。
+ *
+ * @return array
+ */
+function aurora_star_home_slide_fields() {
+	return array(
+		'tag'     => array(
+			'type'  => 'text',
+			'label' => __( '角标', 'aurora-star' ),
+			'hint'  => __( '如「推荐 · 新版本」；留空不显示。', 'aurora-star' ),
+		),
+		'title'   => array(
+			'type'  => 'text',
+			'label' => __( '标题', 'aurora-star' ),
+			'hint'  => __( '必填；没有标题的幻灯片不显示。', 'aurora-star' ),
+		),
+		'text'    => array(
+			'type'  => 'textarea',
+			'label' => __( '描述', 'aurora-star' ),
+			'hint'  => '',
+		),
+		'link'    => array(
+			'type'  => 'text',
+			'label' => __( '链接', 'aurora-star' ),
+			'hint'  => __( '必填；如 https://example.com。', 'aurora-star' ),
+		),
+		'cta'     => array(
+			'type'  => 'text',
+			'label' => __( '按钮文字', 'aurora-star' ),
+			'hint'  => __( '留空时显示「查看详情」。', 'aurora-star' ),
+		),
+		'image'   => array(
+			'type'  => 'text',
+			'label' => __( '图片 URL', 'aurora-star' ),
+			'hint'  => __( '留空用主色渐变兜底。', 'aurora-star' ),
+			'media' => true,
+		),
+		'new_tab' => array(
+			'type'  => 'checkbox',
+			'label' => __( '在新标签页打开', 'aurora-star' ),
+		),
+	);
+}
+
+/**
+ * 渲染一张幻灯片的表单字段（后台；模板里 $index 是 __INDEX__）。
+ *
+ * @param string|int $index 幻灯片序号。
+ * @param string     $key   字段键。
+ * @param array      $field 字段定义。
+ * @param mixed      $value 当前值。
+ * @return void
+ */
+function aurora_star_home_admin_slide_field( $index, $key, $field, $value ) {
+	$name  = 'aurora_star_home[slider][' . $index . '][' . $key . ']';
+	$id    = 'ash-slide-' . $index . '-' . $key;
+	$hint  = isset( $field['hint'] ) ? (string) $field['hint'] : '';
+	$media = ! empty( $field['media'] );
+	?>
+	<div class="ash-field ash-field--<?php echo esc_attr( $field['type'] ); ?>">
+		<?php if ( 'checkbox' === $field['type'] ) : ?>
+			<label for="<?php echo esc_attr( $id ); ?>">
+				<input id="<?php echo esc_attr( $id ); ?>" type="checkbox" name="<?php echo esc_attr( $name ); ?>" value="1" <?php checked( ! empty( $value ) ); ?> />
+				<?php echo esc_html( $field['label'] ); ?>
+			</label>
+		<?php else : ?>
+			<label class="ash-field__label" for="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $field['label'] ); ?></label>
+			<?php if ( 'textarea' === $field['type'] ) : ?>
+				<textarea id="<?php echo esc_attr( $id ); ?>" class="large-text" rows="2" name="<?php echo esc_attr( $name ); ?>"><?php echo esc_textarea( (string) $value ); ?></textarea>
+			<?php else : ?>
+				<input id="<?php echo esc_attr( $id ); ?>" class="regular-text" type="text" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>" />
+			<?php endif; ?>
+			<?php if ( $media ) : ?>
+				<button type="button" class="button button-secondary ash-admin-media"><?php esc_html_e( '从媒体库选图', 'aurora-star' ); ?></button>
+			<?php endif; ?>
+		<?php endif; ?>
+		<?php if ( '' !== $hint ) : ?>
+			<p class="description"><?php echo esc_html( $hint ); ?></p>
+		<?php endif; ?>
+	</div>
+	<?php
+}
 /**
  * 「首页布局」页面。
  *
@@ -206,6 +291,107 @@ function aurora_star_home_admin_page() {
 				</tr>
 			</table>
 
+			<?php $aurora_slides = isset( $settings['slider'] ) ? (array) $settings['slider'] : array(); ?>
+			<?php $aurora_next_slide = 0; ?>
+			<?php foreach ( $aurora_slides as $aurora_si => $aurora_unused_slide ) : ?>
+				<?php $aurora_next_slide = max( $aurora_next_slide, (int) $aurora_si + 1 ); ?>
+			<?php endforeach; ?>
+
+			<h2 class="title"><?php esc_html_e( '全栏滑块推荐', 'aurora-star' ); ?></h2>
+			<p class="description"><?php esc_html_e( '放在首页最顶部、横跨整栏的轮播推荐。每张幻灯片一个链接、一张图。', 'aurora-star' ); ?></p>
+
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><?php esc_html_e( '启用滑块', 'aurora-star' ); ?></th>
+					<td>
+						<label>
+							<input type="checkbox" name="aurora_star_home[slider_enabled]" value="1" <?php checked( ! empty( $settings['slider_enabled'] ) ); ?> />
+							<?php esc_html_e( '在首页顶部显示全栏滑块推荐', 'aurora-star' ); ?>
+						</label>
+						<p class="description"><?php esc_html_e( '同一个滑块会出现在 CMS 首页和三种文章列表布局（卡片 / 列表 / 紧凑网格）的顶部。', 'aurora-star' ); ?></p>
+						<p>
+							<label><input type="checkbox" name="aurora_star_home[slider_on_archive]" value="1" <?php checked( ! empty( $settings['slider_on_archive'] ) ); ?> /> <?php esc_html_e( '文章归档页也显示', 'aurora-star' ); ?></label>
+							&nbsp;&nbsp;
+							<label><input type="checkbox" name="aurora_star_home[slider_on_search]" value="1" <?php checked( ! empty( $settings['slider_on_search'] ) ); ?> /> <?php esc_html_e( '搜索结果页也显示', 'aurora-star' ); ?></label>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( '轮播间隔', 'aurora-star' ); ?></th>
+					<td>
+						<input class="small-text" type="number" name="aurora_star_home[slider_interval]" value="<?php echo esc_attr( (string) $settings['slider_interval'] ); ?>" min="0" max="30" /> <?php esc_html_e( '秒（0 = 不自动播放）', 'aurora-star' ); ?>
+						<p class="description"><?php esc_html_e( '鼠标悬停 / 键盘聚焦时暂停；系统开启「减弱动态效果」时不自动播放。', 'aurora-star' ); ?></p>
+					</td>
+				</tr>
+			</table>
+
+			<ul class="ash-admin-modules ash-admin-slides" id="ash-admin-slides" data-next-index="<?php echo esc_attr( (string) $aurora_next_slide ); ?>">
+				<?php $aurora_snum = 0; ?>
+				<?php foreach ( $aurora_slides as $aurora_si => $aurora_slide ) : ?>
+					<?php
+					$aurora_slide = array_merge( aurora_star_home_slide_defaults(), (array) $aurora_slide );
+					$aurora_snum++;
+					?>
+					<li class="ash-admin-module ash-admin-slide">
+						<div class="ash-admin-module__head">
+							<span class="ash-admin-module__handle" title="<?php esc_attr_e( '拖动排序', 'aurora-star' ); ?>">
+								<span class="dashicons dashicons-menu" aria-hidden="true"></span>
+								<span class="screen-reader-text"><?php esc_html_e( '拖动排序', 'aurora-star' ); ?></span>
+							</span>
+							<strong class="ash-admin-module__name"><?php echo esc_html( sprintf( /* translators: %d: 幻灯片序号。 */ __( '幻灯片 %d', 'aurora-star' ), $aurora_snum ) ); ?></strong>
+							<label class="ash-admin-module__enable">
+								<input type="checkbox" name="aurora_star_home[slider][<?php echo (int) $aurora_si; ?>][enabled]" value="1" <?php checked( ! empty( $aurora_slide['enabled'] ) ); ?> />
+								<?php esc_html_e( '启用', 'aurora-star' ); ?>
+							</label>
+							<span class="ash-admin-module__actions">
+								<button type="button" class="button-link ash-admin-move" data-dir="up" aria-label="<?php esc_attr_e( '上移', 'aurora-star' ); ?>">↑</button>
+								<button type="button" class="button-link ash-admin-move" data-dir="down" aria-label="<?php esc_attr_e( '下移', 'aurora-star' ); ?>">↓</button>
+								<button type="button" class="button-link ash-admin-slide-remove"><?php esc_html_e( '删除', 'aurora-star' ); ?></button>
+							</span>
+						</div>
+
+						<div class="ash-admin-module__body">
+							<?php foreach ( aurora_star_home_slide_fields() as $aurora_skey => $aurora_sfield ) : ?>
+								<?php
+								$aurora_svalue = isset( $aurora_slide[ $aurora_skey ] ) ? $aurora_slide[ $aurora_skey ] : '';
+								aurora_star_home_admin_slide_field( $aurora_si, $aurora_skey, $aurora_sfield, $aurora_svalue );
+								?>
+							<?php endforeach; ?>
+						</div>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+
+			<p>
+				<button type="button" class="button" id="ash-admin-add-slide">＋ <?php esc_html_e( '添加幻灯片', 'aurora-star' ); ?></button>
+				<span class="description"><?php esc_html_e( '每张幻灯片需要「标题」和「链接」才会显示；全部停用时整块不输出。改完记得保存。', 'aurora-star' ); ?></span>
+			</p>
+
+			<template id="ash-admin-slide-template">
+				<li class="ash-admin-module ash-admin-slide">
+					<div class="ash-admin-module__head">
+						<span class="ash-admin-module__handle" title="<?php esc_attr_e( '拖动排序', 'aurora-star' ); ?>">
+							<span class="dashicons dashicons-menu" aria-hidden="true"></span>
+							<span class="screen-reader-text"><?php esc_html_e( '拖动排序', 'aurora-star' ); ?></span>
+						</span>
+						<strong class="ash-admin-module__name"><?php esc_html_e( '新幻灯片', 'aurora-star' ); ?></strong>
+						<label class="ash-admin-module__enable">
+							<input type="checkbox" name="aurora_star_home[slider][__INDEX__][enabled]" value="1" checked="checked" />
+							<?php esc_html_e( '启用', 'aurora-star' ); ?>
+						</label>
+						<span class="ash-admin-module__actions">
+							<button type="button" class="button-link ash-admin-move" data-dir="up" aria-label="<?php esc_attr_e( '上移', 'aurora-star' ); ?>">↑</button>
+							<button type="button" class="button-link ash-admin-move" data-dir="down" aria-label="<?php esc_attr_e( '下移', 'aurora-star' ); ?>">↓</button>
+							<button type="button" class="button-link ash-admin-slide-remove"><?php esc_html_e( '删除', 'aurora-star' ); ?></button>
+						</span>
+					</div>
+					<div class="ash-admin-module__body">
+						<?php foreach ( aurora_star_home_slide_fields() as $aurora_skey => $aurora_sfield ) : ?>
+							<?php aurora_star_home_admin_slide_field( '__INDEX__', $aurora_skey, $aurora_sfield, '' ); ?>
+						<?php endforeach; ?>
+					</div>
+				</li>
+			</template>
 			<h2 class="title"><?php esc_html_e( '侧栏模块', 'aurora-star' ); ?></h2>
 			<p class="description">
 				<?php esc_html_e( '拖动模块左侧的手柄排序；也可用 ↑ ↓ 按钮或键盘调整。取消「启用」可以把模块收起来（字段会保留）。', 'aurora-star' ); ?>

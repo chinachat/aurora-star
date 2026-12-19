@@ -577,6 +577,46 @@ function aurora_star_customize_register( $wp_customize ) {
 		)
 	);
 
+	// 自动摘要：没有手写摘要时从正文自动提取（按字符截断，中文友好）。
+	$wp_customize->add_setting(
+		'aurora_star_auto_excerpt',
+		array(
+			'default'           => true,
+			'sanitize_callback' => 'wp_validate_boolean',
+		)
+	);
+	$wp_customize->add_control(
+		'aurora_star_auto_excerpt',
+		array(
+			'label'       => __( '自动摘要', 'aurora-star' ),
+			'description' => __( '文章没有手写摘要时，自动从正文提取一段摘要（按字数截断，中文友好）。取消勾选后只显示手写摘要。', 'aurora-star' ),
+			'section'     => 'aurora_star_post',
+			'type'        => 'checkbox',
+		)
+	);
+
+	$wp_customize->add_setting(
+		'aurora_star_auto_excerpt_length',
+		array(
+			'default'           => 120,
+			'sanitize_callback' => 'absint',
+		)
+	);
+	$wp_customize->add_control(
+		'aurora_star_auto_excerpt_length',
+		array(
+			'label'       => __( '自动摘要字数', 'aurora-star' ),
+			'description' => __( '最多显示多少个字（20–400，默认 120）。会优先在句末标点处断句。', 'aurora-star' ),
+			'section'     => 'aurora_star_post',
+			'type'        => 'number',
+			'input_attrs' => array(
+				'min'  => 20,
+				'max'  => 400,
+				'step' => 10,
+			),
+		)
+	);
+
 	// ========== 页脚 ==========
 	$wp_customize->add_section(
 		'aurora_star_footer',

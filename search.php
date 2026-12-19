@@ -13,6 +13,8 @@ get_header();
 ?>
 
 <div class="container aurora-star-layout">
+	<?php aurora_star_home_render_slider(); ?>
+
 	<header class="page-header">
 		<h1 class="page-title">
 			<?php

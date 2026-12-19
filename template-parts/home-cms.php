@@ -17,6 +17,8 @@ $aurora_modules  = aurora_star_home_active_modules();
 ?>
 <div class="container aurora-star-layout">
 	<div class="ash-wrap">
+		<?php aurora_star_home_render_slider(); ?>
+
 		<h1 class="screen-reader-text"><?php echo esc_html( get_bloginfo( 'name', 'display' ) ); ?></h1>
 		<div class="ash-grid">
 			<div class="ash-main">

@@ -42,7 +42,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 			<h2 class="post-card__title"><?php the_title(); ?></h2>
 
-			<div class="post-card__excerpt"><?php the_excerpt(); ?></div>
+			<?php $aurora_excerpt = aurora_star_get_excerpt(); ?>
+			<?php if ( '' !== $aurora_excerpt ) : ?>
+				<div class="post-card__excerpt"><?php echo esc_html( $aurora_excerpt ); ?></div>
+			<?php endif; ?>
 
 			<div class="post-card__meta">
 				<span class="post-card__meta-item">

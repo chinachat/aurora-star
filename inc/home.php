@@ -164,10 +164,15 @@ function aurora_star_home_defaults() {
 		'enabled'         => 0,
 		'featured'        => 1,
 		'featured_source' => 'latest',
-		'downloads'       => 1,
-		'downloads_count' => 4,
-		'downloads_title' => __( '资源下载', 'aurora-star' ),
-		'modules'         => $modules,
+		'downloads'         => 1,
+		'downloads_count'   => 4,
+		'downloads_title'   => __( '资源下载', 'aurora-star' ),
+		'slider_enabled'    => 0,
+		'slider_interval'   => 6,
+		'slider_on_archive' => 0,
+		'slider_on_search'  => 0,
+		'slider'            => array(),
+		'modules'           => $modules,
 	);
 }
 
@@ -245,6 +250,43 @@ function aurora_star_home_sanitize_field( $field, $value ) {
 }
 
 /**
+ * 一张幻灯片（全栏滑块推荐里的条目）的字段默认值。
+ *
+ * @return array
+ */
+function aurora_star_home_slide_defaults() {
+	return array(
+		'enabled' => 1,
+		'tag'     => '',
+		'title'   => '',
+		'text'    => '',
+		'link'    => '',
+		'image'   => '',
+		'cta'     => '',
+		'new_tab' => 0,
+	);
+}
+
+/**
+ * 清洗一张幻灯片。
+ *
+ * @param array $slide 原始数据。
+ * @return array
+ */
+function aurora_star_home_sanitize_slide( $slide ) {
+	return array(
+		'enabled' => empty( $slide['enabled'] ) ? 0 : 1,
+		'tag'     => isset( $slide['tag'] ) ? sanitize_text_field( (string) $slide['tag'] ) : '',
+		'title'   => isset( $slide['title'] ) ? sanitize_text_field( (string) $slide['title'] ) : '',
+		'text'    => isset( $slide['text'] ) ? sanitize_textarea_field( (string) $slide['text'] ) : '',
+		'link'    => isset( $slide['link'] ) ? esc_url_raw( trim( (string) $slide['link'] ) ) : '',
+		'image'   => isset( $slide['image'] ) ? esc_url_raw( trim( (string) $slide['image'] ) ) : '',
+		'cta'     => isset( $slide['cta'] ) ? sanitize_text_field( (string) $slide['cta'] ) : '',
+		'new_tab' => empty( $slide['new_tab'] ) ? 0 : 1,
+	);
+}
+
+/**
  * 保存前清洗整个设置数组（register_setting 的 sanitize_callback）。
  *
  * @param mixed $input 表单提交的数据。
@@ -264,6 +306,10 @@ function aurora_star_home_sanitize( $input ) {
 		'downloads'       => empty( $input['downloads'] ) ? 0 : 1,
 		'downloads_count' => min( 12, max( 1, isset( $input['downloads_count'] ) ? (int) $input['downloads_count'] : 4 ) ),
 		'downloads_title' => ( isset( $input['downloads_title'] ) ? sanitize_text_field( (string) $input['downloads_title'] ) : $defaults['downloads_title'] ),
+		'slider_enabled'    => empty( $input['slider_enabled'] ) ? 0 : 1,
+		'slider_interval'   => min( 30, max( 0, isset( $input['slider_interval'] ) ? (int) $input['slider_interval'] : 6 ) ),
+		'slider_on_archive' => empty( $input['slider_on_archive'] ) ? 0 : 1,
+		'slider_on_search'  => empty( $input['slider_on_search'] ) ? 0 : 1,
 	);
 
 	$schema  = aurora_star_home_module_schema();
@@ -305,6 +351,25 @@ function aurora_star_home_sanitize( $input ) {
 
 	$out['modules'] = $modules;
 
+	// 全栏滑块推荐：至少要有标题或链接，空条目丢掉。
+	$slides = array();
+
+	foreach ( (array) ( isset( $input['slider'] ) ? $input['slider'] : array() ) as $slide ) {
+		if ( ! is_array( $slide ) ) {
+			continue;
+		}
+
+		$clean = aurora_star_home_sanitize_slide( $slide );
+
+		if ( '' === $clean['title'] && '' === $clean['link'] ) {
+			continue;
+		}
+
+		$slides[] = $clean;
+	}
+
+	$out['slider'] = $slides;
+
 	return $out;
 }
 
@@ -339,6 +404,133 @@ function aurora_star_home_active_modules() {
 	}
 
 	return $active;
+}
+
+/**
+ * 全栏滑块推荐的条目：只取启用的、且标题与链接都齐全的。
+ *
+ * @return array
+ */
+function aurora_star_home_slider_items() {
+	$settings = aurora_star_home_settings();
+	$items    = array();
+
+	foreach ( (array) $settings['slider'] as $slide ) {
+		if ( ! is_array( $slide ) ) {
+			continue;
+		}
+
+		$slide = array_merge( aurora_star_home_slide_defaults(), $slide );
+
+		if ( empty( $slide['enabled'] ) || '' === $slide['link'] || '' === $slide['title'] ) {
+			continue;
+		}
+
+		$items[] = $slide;
+	}
+
+	return $items;
+}
+
+/**
+ * 当前页面是否显示全栏滑块推荐。
+ *
+ * 首页（CMS 或卡片 / 列表 / 紧凑网格）默认显示；归档、搜索页需在设置里额外勾选。
+ *
+ * @return bool
+ */
+function aurora_star_home_slider_active() {
+	$settings = aurora_star_home_settings();
+
+	if ( empty( $settings['slider_enabled'] ) || empty( $settings['slider'] ) ) {
+		return false;
+	}
+
+	if ( is_home() ) {
+		return true;
+	}
+
+	if ( is_archive() && ! empty( $settings['slider_on_archive'] ) ) {
+		return true;
+	}
+
+	if ( is_search() && ! empty( $settings['slider_on_search'] ) ) {
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * 前台：全栏滑块推荐。
+ *
+ * 同一个组件——CMS 首页横跨「主栏 + 侧栏」，普通列表布局与容器同宽。
+ *
+ * @return void
+ */
+function aurora_star_home_render_slider() {
+	if ( ! aurora_star_home_slider_active() ) {
+		return;
+	}
+
+	$items = aurora_star_home_slider_items();
+
+	if ( empty( $items ) ) {
+		return;
+	}
+
+	$settings = aurora_star_home_settings();
+	$interval = isset( $settings['slider_interval'] ) ? max( 0, min( 30, (int) $settings['slider_interval'] ) ) : 6;
+	$count    = count( $items );
+
+	// 没配图片时的兜底渐变（与图样一致）。
+	$fallbacks = array(
+		'linear-gradient(135deg, #312e81 0%, #6366f1 55%, #8b5cf6 100%)',
+		'linear-gradient(135deg, #0c4a6e 0%, #0ea5e9 55%, #6366f1 100%)',
+		'linear-gradient(135deg, #134e4a 0%, #0d9488 55%, #10b981 100%)',
+		'linear-gradient(135deg, #7c2d12 0%, #ea580c 55%, #f59e0b 100%)',
+	);
+	?>
+	<section class="ash-slider" role="region" aria-label="<?php esc_attr_e( '推荐', 'aurora-star' ); ?>" data-interval="<?php echo esc_attr( (string) $interval ); ?>">
+		<div class="ash-slider__viewport">
+			<?php $aurora_i = 0; ?>
+			<?php foreach ( $items as $aurora_slide ) : ?>
+				<article class="ash-slide<?php echo 0 === $aurora_i ? ' is-active' : ''; ?>" aria-hidden="<?php echo 0 === $aurora_i ? 'false' : 'true'; ?>">
+					<a class="ash-slide__link" href="<?php echo esc_url( $aurora_slide['link'] ); ?>"<?php echo ! empty( $aurora_slide['new_tab'] ) ? ' target="_blank" rel="noopener noreferrer"' : ''; ?>>
+						<?php if ( ! empty( $aurora_slide['image'] ) ) : ?>
+							<div class="ash-slide__media" style="<?php echo esc_attr( 'background-image:url(' . esc_url_raw( $aurora_slide['image'] ) . ');' ); ?>"></div>
+						<?php else : ?>
+							<div class="ash-slide__media" style="<?php echo esc_attr( 'background:' . $fallbacks[ $aurora_i % count( $fallbacks ) ] . ';' ); ?>"></div>
+						<?php endif; ?>
+						<div class="ash-slide__body">
+							<?php if ( '' !== $aurora_slide['tag'] ) : ?>
+								<span class="ash-slide__eyebrow"><i class="fa-solid fa-star" aria-hidden="true"></i> <?php echo esc_html( $aurora_slide['tag'] ); ?></span>
+							<?php endif; ?>
+							<h2 class="ash-slide__title"><?php echo esc_html( $aurora_slide['title'] ); ?></h2>
+							<?php if ( '' !== $aurora_slide['text'] ) : ?>
+								<p class="ash-slide__desc"><?php echo esc_html( $aurora_slide['text'] ); ?></p>
+							<?php endif; ?>
+							<span class="ash-slide__cta"><?php echo esc_html( '' !== $aurora_slide['cta'] ? $aurora_slide['cta'] : __( '查看详情', 'aurora-star' ) ); ?> <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i></span>
+						</div>
+					</a>
+				</article>
+				<?php $aurora_i++; ?>
+			<?php endforeach; ?>
+		</div>
+
+		<?php if ( $count > 1 ) : ?>
+			<button type="button" class="ash-slider__arrow ash-slider__arrow--prev" aria-label="<?php esc_attr_e( '上一张', 'aurora-star' ); ?>"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+			<button type="button" class="ash-slider__arrow ash-slider__arrow--next" aria-label="<?php esc_attr_e( '下一张', 'aurora-star' ); ?>"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+
+			<div class="ash-slider__dots">
+				<?php for ( $aurora_d = 0; $aurora_d < $count; $aurora_d++ ) : ?>
+					<button type="button" class="ash-slider__dot<?php echo 0 === $aurora_d ? ' is-active' : ''; ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %d: 幻灯片序号。 */ __( '第 %d 张', 'aurora-star' ), $aurora_d + 1 ) ); ?>"></button>
+				<?php endfor; ?>
+			</div>
+			<span class="ash-slider__count" aria-hidden="true"><?php echo esc_html( sprintf( '%02d / %02d', 1, $count ) ); ?></span>
+		<?php endif; ?>
+	</section>
+	<?php
 }
 
 /**
@@ -546,7 +738,7 @@ function aurora_star_home_render_featured( $post ) {
 	}
 
 	$title   = get_the_title( $post );
-	$excerpt = wp_trim_words( wp_strip_all_tags( get_the_excerpt( $post ) ), 46, '…' );
+	$excerpt = aurora_star_get_excerpt( $post );
 	$cats    = get_the_category( $post->ID );
 	$cat     = ( is_array( $cats ) && ! empty( $cats ) ) ? $cats[0]->name : '';
 	$image   = aurora_star_thumbnail_html( 'aurora-star-hero', array( 'class' => 'ash-feat__img', 'alt' => '' ), $post->ID );
@@ -919,7 +1111,7 @@ function aurora_star_home_render_downloads() {
 						<?php endif; ?>
 					</div>
 					<h3 class="ash-dl__title"><a href="<?php echo esc_url( (string) get_permalink( $post_id ) ); ?>"><?php echo esc_html( get_the_title( $post_id ) ); ?></a></h3>
-					<p class="ash-dl__desc"><?php echo esc_html( wp_trim_words( wp_strip_all_tags( get_the_excerpt( $post_id ) ), 28, '…' ) ); ?></p>
+					<p class="ash-dl__desc"><?php echo esc_html( aurora_star_get_excerpt( $post_id, 60 ) ); ?></p>
 					<div class="ash-dl__meta">
 						<?php if ( '' !== $version ) : ?>
 							<b><?php echo esc_html( 'v' . ltrim( $version, 'vV' ) ); ?></b>
@@ -950,15 +1142,31 @@ function aurora_star_home_render_downloads() {
  * @return void
  */
 function aurora_star_home_enqueue_assets() {
-	if ( ! aurora_star_home_is_cms() ) {
-		return;
+	if ( aurora_star_home_is_cms() ) {
+		wp_enqueue_style(
+			'aurora-star-home',
+			AURORA_STAR_URI . '/assets/css/home.css',
+			array( 'aurora-star-components' ),
+			AURORA_STAR_VERSION
+		);
 	}
 
-	wp_enqueue_style(
-		'aurora-star-home',
-		AURORA_STAR_URI . '/assets/css/home.css',
-		array( 'aurora-star-components' ),
-		AURORA_STAR_VERSION
-	);
+	// 全栏滑块推荐：首页（任何布局）或设置里勾选的归档 / 搜索页。
+	if ( aurora_star_home_slider_active() ) {
+		wp_enqueue_style(
+			'aurora-star-slider',
+			AURORA_STAR_URI . '/assets/css/slider.css',
+			array( 'aurora-star-components' ),
+			AURORA_STAR_VERSION
+		);
+
+		wp_enqueue_script(
+			'aurora-star-slider',
+			AURORA_STAR_URI . '/assets/js/slider.js',
+			array(),
+			AURORA_STAR_VERSION,
+			true
+		);
+	}
 }
 add_action( 'wp_enqueue_scripts', 'aurora_star_home_enqueue_assets' );
