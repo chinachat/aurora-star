@@ -27,6 +27,37 @@
 			return;
 		}
 
+		// 按第一张有图的幻灯片的原始比例撑高（图片完整显示、上下不裁剪）。
+		var autoHeight = '1' === root.getAttribute( 'data-auto-height' );
+		var firstImage = root.getAttribute( 'data-image' );
+		var viewport   = root.querySelector( '.ash-slider__viewport' );
+		var ratio      = 0;
+
+		function applyHeight() {
+			if ( ! ratio || ! viewport ) {
+				return;
+			}
+
+			var width  = viewport.clientWidth || root.clientWidth;
+			var height = Math.round( width / ratio );
+
+			height = Math.max( 280, Math.min( height, 640 ) );
+			viewport.style.height = height + 'px';
+		}
+
+		if ( autoHeight && firstImage && viewport ) {
+			var probe = new Image();
+
+			probe.onload = function () {
+				if ( probe.naturalWidth > 0 && probe.naturalHeight > 0 ) {
+					ratio = probe.naturalWidth / probe.naturalHeight;
+					applyHeight();
+				}
+			};
+
+			probe.src = firstImage;
+			window.addEventListener( 'resize', applyHeight );
+		}
 		var current  = 0;
 		var interval = parseInt( root.getAttribute( 'data-interval' ), 10 ) || 0;
 		var timer    = null;

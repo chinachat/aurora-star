@@ -169,6 +169,7 @@ function aurora_star_home_defaults() {
 		'downloads_title'   => __( '资源下载', 'aurora-star' ),
 		'slider_enabled'    => 0,
 		'slider_interval'   => 6,
+		'slider_auto_height' => 1,
 		'slider_on_archive' => 0,
 		'slider_on_search'  => 0,
 		'slider'            => array(),
@@ -263,6 +264,7 @@ function aurora_star_home_slide_defaults() {
 		'link'    => '',
 		'image'   => '',
 		'cta'     => '',
+		'focus'   => 'center',
 		'new_tab' => 0,
 	);
 }
@@ -282,6 +284,7 @@ function aurora_star_home_sanitize_slide( $slide ) {
 		'link'    => isset( $slide['link'] ) ? esc_url_raw( trim( (string) $slide['link'] ) ) : '',
 		'image'   => isset( $slide['image'] ) ? esc_url_raw( trim( (string) $slide['image'] ) ) : '',
 		'cta'     => isset( $slide['cta'] ) ? sanitize_text_field( (string) $slide['cta'] ) : '',
+		'focus'   => ( isset( $slide['focus'] ) && in_array( $slide['focus'], array( 'center', 'top', 'bottom', 'left', 'right' ), true ) ) ? $slide['focus'] : 'center',
 		'new_tab' => empty( $slide['new_tab'] ) ? 0 : 1,
 	);
 }
@@ -308,6 +311,7 @@ function aurora_star_home_sanitize( $input ) {
 		'downloads_title' => ( isset( $input['downloads_title'] ) ? sanitize_text_field( (string) $input['downloads_title'] ) : $defaults['downloads_title'] ),
 		'slider_enabled'    => empty( $input['slider_enabled'] ) ? 0 : 1,
 		'slider_interval'   => min( 30, max( 0, isset( $input['slider_interval'] ) ? (int) $input['slider_interval'] : 6 ) ),
+		'slider_auto_height' => empty( $input['slider_auto_height'] ) ? 0 : 1,
 		'slider_on_archive' => empty( $input['slider_on_archive'] ) ? 0 : 1,
 		'slider_on_search'  => empty( $input['slider_on_search'] ) ? 0 : 1,
 	);
@@ -482,6 +486,25 @@ function aurora_star_home_render_slider() {
 	$settings = aurora_star_home_settings();
 	$interval = isset( $settings['slider_interval'] ) ? max( 0, min( 30, (int) $settings['slider_interval'] ) ) : 6;
 	$count    = count( $items );
+	$auto_h   = ! empty( $settings['slider_auto_height'] ) ? '1' : '0';
+
+	// 第一张有图的图片：JS 用它按原始比例撑高滑块（图片完整显示，不裁剪）。
+	$first_image = '';
+	foreach ( $items as $aurora_slide ) {
+		if ( ! empty( $aurora_slide['image'] ) ) {
+			$first_image = (string) $aurora_slide['image'];
+			break;
+		}
+	}
+
+	// 图片焦点 → background-position。
+	$focus_map = array(
+		'center' => 'center',
+		'top'    => 'center top',
+		'bottom' => 'center bottom',
+		'left'   => 'left center',
+		'right'  => 'right center',
+	);
 
 	// 没配图片时的兜底渐变（与图样一致）。
 	$fallbacks = array(
@@ -491,14 +514,14 @@ function aurora_star_home_render_slider() {
 		'linear-gradient(135deg, #7c2d12 0%, #ea580c 55%, #f59e0b 100%)',
 	);
 	?>
-	<section class="ash-slider" role="region" aria-label="<?php esc_attr_e( '推荐', 'aurora-star' ); ?>" data-interval="<?php echo esc_attr( (string) $interval ); ?>">
+	<section class="ash-slider" role="region" aria-label="<?php esc_attr_e( '推荐', 'aurora-star' ); ?>" data-interval="<?php echo esc_attr( (string) $interval ); ?>" data-auto-height="<?php echo esc_attr( $auto_h ); ?>" data-image="<?php echo esc_attr( $first_image ); ?>">
 		<div class="ash-slider__viewport">
 			<?php $aurora_i = 0; ?>
 			<?php foreach ( $items as $aurora_slide ) : ?>
 				<article class="ash-slide<?php echo 0 === $aurora_i ? ' is-active' : ''; ?>" aria-hidden="<?php echo 0 === $aurora_i ? 'false' : 'true'; ?>">
 					<a class="ash-slide__link" href="<?php echo esc_url( $aurora_slide['link'] ); ?>"<?php echo ! empty( $aurora_slide['new_tab'] ) ? ' target="_blank" rel="noopener noreferrer"' : ''; ?>>
 						<?php if ( ! empty( $aurora_slide['image'] ) ) : ?>
-							<div class="ash-slide__media" style="<?php echo esc_attr( 'background-image:url(' . esc_url_raw( $aurora_slide['image'] ) . ');' ); ?>"></div>
+							<?php $aurora_focus = ( isset( $aurora_slide['focus'] ) && isset( $focus_map[ $aurora_slide['focus'] ] ) ) ? $focus_map[ $aurora_slide['focus'] ] : 'center'; ?><div class="ash-slide__media" style="<?php echo esc_attr( 'background-image:url(' . esc_url_raw( $aurora_slide['image'] ) . ');' . ( 'center' !== $aurora_focus ? 'background-position:' . $aurora_focus . ';' : '' ) ); ?>"></div>
 						<?php else : ?>
 							<div class="ash-slide__media" style="<?php echo esc_attr( 'background:' . $fallbacks[ $aurora_i % count( $fallbacks ) ] . ';' ); ?>"></div>
 						<?php endif; ?>

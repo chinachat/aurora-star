@@ -166,6 +166,18 @@ function aurora_star_home_slide_fields() {
 			'hint'  => __( '留空用主色渐变兜底。', 'aurora-star' ),
 			'media' => true,
 		),
+		'focus'   => array(
+			'type'    => 'select',
+			'label'   => __( '图片焦点', 'aurora-star' ),
+			'hint'    => __( '图片被裁剪时，决定保留哪一块。', 'aurora-star' ),
+			'choices' => array(
+				'center' => __( '居中（默认）', 'aurora-star' ),
+				'top'    => __( '顶部', 'aurora-star' ),
+				'bottom' => __( '底部', 'aurora-star' ),
+				'left'   => __( '左侧', 'aurora-star' ),
+				'right'  => __( '右侧', 'aurora-star' ),
+			),
+		),
 		'new_tab' => array(
 			'type'  => 'checkbox',
 			'label' => __( '在新标签页打开', 'aurora-star' ),
@@ -198,6 +210,12 @@ function aurora_star_home_admin_slide_field( $index, $key, $field, $value ) {
 			<label class="ash-field__label" for="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $field['label'] ); ?></label>
 			<?php if ( 'textarea' === $field['type'] ) : ?>
 				<textarea id="<?php echo esc_attr( $id ); ?>" class="large-text" rows="2" name="<?php echo esc_attr( $name ); ?>"><?php echo esc_textarea( (string) $value ); ?></textarea>
+			<?php elseif ( 'select' === $field['type'] ) : ?>
+				<select id="<?php echo esc_attr( $id ); ?>" name="<?php echo esc_attr( $name ); ?>">
+					<?php foreach ( $field['choices'] as $aurora_choice_value => $aurora_choice_label ) : ?>
+						<option value="<?php echo esc_attr( (string) $aurora_choice_value ); ?>" <?php selected( (string) $value, (string) $aurora_choice_value ); ?>><?php echo esc_html( $aurora_choice_label ); ?></option>
+					<?php endforeach; ?>
+				</select>
 			<?php else : ?>
 				<input id="<?php echo esc_attr( $id ); ?>" class="regular-text" type="text" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>" />
 			<?php endif; ?>
@@ -321,6 +339,13 @@ function aurora_star_home_admin_page() {
 					<td>
 						<input class="small-text" type="number" name="aurora_star_home[slider_interval]" value="<?php echo esc_attr( (string) $settings['slider_interval'] ); ?>" min="0" max="30" /> <?php esc_html_e( '秒（0 = 不自动播放）', 'aurora-star' ); ?>
 						<p class="description"><?php esc_html_e( '鼠标悬停 / 键盘聚焦时暂停；系统开启「减弱动态效果」时不自动播放。', 'aurora-star' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( '图片适配', 'aurora-star' ); ?></th>
+					<td>
+						<label><input type="checkbox" name="aurora_star_home[slider_auto_height]" value="1" <?php checked( ! empty( $settings['slider_auto_height'] ) ); ?> /> <?php esc_html_e( '按图片原比例自适应高度（图片完整显示，不裁剪）', 'aurora-star' ); ?></label>
+						<p class="description"><?php esc_html_e( '开启后滑块高度随第一张图片的比例变化；关闭则固定 320px 高、上下裁剪。每张幻灯片还可以单独设置「图片焦点」。', 'aurora-star' ); ?></p>
 					</td>
 				</tr>
 			</table>

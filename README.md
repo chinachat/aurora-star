@@ -7,7 +7,7 @@
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPL%20v2-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-2.6.1-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.6.2-6366f1?style=flat-square)
 
 </div>
 
@@ -272,6 +272,16 @@ aurora-star/
 ```
 
 ## 📦 发行说明
+
+**v2.6.2** — 滑块图片适配：按图片比例自适应高度 + 图片焦点
+
+- 之前滑块固定 320px 高、`background-size:cover` 会把 1920×919 这类图上下裁掉一大截（只露出中间一条）
+- 新增 **「图片适配 → 按图片原比例自适应高度」（默认开）**：JS 读第一张有图幻灯片的原图比例，
+  滑块高度 = 宽度 ÷ 比例（限制在 280–640px 之间）→ 图片完整显示、不裁剪；关闭则固定 320px
+- 每张幻灯片新增 **图片焦点**：居中 / 顶部 / 底部 / 左侧 / 右侧 → `background-position`，
+  图片需要裁剪时决定保留哪一块
+- 注意：上传的整页截图若自带浏览器滚动条（如 1920×919 右侧那条白竖条），那是图片本身的内容，
+  不是遮罩 / 布局——裁掉再传即可
 
 **v2.6.1** — 全栏滑块推荐：遮罩优化
 
