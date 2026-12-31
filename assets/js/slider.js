@@ -23,11 +23,8 @@
 		var prev   = root.querySelector( '.ash-slider__arrow--prev' );
 		var next   = root.querySelector( '.ash-slider__arrow--next' );
 
-		if ( slides.length < 2 ) {
-			return;
-		}
-
 		// 按第一张有图的幻灯片的原始比例撑高（图片完整显示、上下不裁剪）。
+		// 注意：要在「只有一张就提前 return」之前——只有 1 张时也要自适应。
 		var autoHeight = '1' === root.getAttribute( 'data-auto-height' );
 		var firstImage = root.getAttribute( 'data-image' );
 		var viewport   = root.querySelector( '.ash-slider__viewport' );
@@ -58,6 +55,11 @@
 			probe.src = firstImage;
 			window.addEventListener( 'resize', applyHeight );
 		}
+
+		if ( slides.length < 2 ) {
+			return;
+		}
+
 		var current  = 0;
 		var interval = parseInt( root.getAttribute( 'data-interval' ), 10 ) || 0;
 		var timer    = null;

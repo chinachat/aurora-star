@@ -7,7 +7,7 @@
 ![WordPress](https://img.shields.io/badge/WordPress-6.0%2B-21759b?style=flat-square&logo=wordpress&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-777bb4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPL%20v2-orange?style=flat-square)
-![Version](https://img.shields.io/badge/Version-2.6.2-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.6.3-6366f1?style=flat-square)
 
 </div>
 
@@ -272,6 +272,13 @@ aurora-star/
 ```
 
 ## 📦 发行说明
+
+**v2.6.3** — 修复：只有 1 张幻灯片时「按图片比例自适应高度」不生效
+
+- `assets/js/slider.js` 里 `slides.length < 2` 的提前 return 写在了自动高度代码**前面** →
+  只启用 1 张幻灯片时，滑块还停在固定 320px、图片仍被裁剪
+- 修：把「按第一张图的原始比例撑高」挪到提前 return 之前（只有 1 张也自适应）
+- 无头 Chrome 验证：单张时 视口高 366px = 宽 764 ÷ 2.089；多张仍是 526px（1100÷2.089）
 
 **v2.6.2** — 滑块图片适配：按图片比例自适应高度 + 图片焦点
 
